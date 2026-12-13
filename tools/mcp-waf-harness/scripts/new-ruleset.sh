@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Create rules/<name>/ from the template, or as a copy of an existing rule set.
-#   scripts/new-ruleset.sh <name> [--from crs-only|mcp-tuned|<path>]
+#   scripts/new-ruleset.sh <name> [--from crs-defaults|mcp-tuned|<path>]
 set -euo pipefail
 HARNESS_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 [ $# -ge 1 ] || { sed -n '2,3p' "$0"; exit 2; }

@@ -35,7 +35,7 @@ case "${PARANOIA:-1}" in 1|2|3|4) ;; *) die "--paranoia must be 1-4" ;; esac
 case "${ENGINE:-On}" in On|DetectionOnly) ;; *) die "--engine must be On or DetectionOnly" ;; esac
 [ -n "$MODE" ] && apply_mode_preset "$MODE"
 detect_runtime; ensure_runtime_ready
-resolve_ruleset "${RULESET:-crs-only}"
+resolve_ruleset "${RULESET:-crs-defaults}"
 build_waf_env
 if [ -n "$SERVERS_CSV" ]; then SERVERS="${SERVERS_CSV//,/ }"; else SERVERS="${SERVERS:-$(default_servers)}"; fi
 command -v python3 >/dev/null 2>&1 || IN_CONTAINER=1

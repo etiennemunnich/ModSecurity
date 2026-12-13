@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 # Run several rule sets (and paranoia levels) back to back and compare each with the first.
-#   scripts/matrix.sh --rulesets crs-only,mcp-tuned,my-rules [--paranoia 1,2] [--engine On]
+#   scripts/matrix.sh [--rulesets engine-only,crs-defaults,my-rules] [--paranoia 1,2,3,4] [--engine On]
 #                     [--servers a,b] [--build]
 # The MCP servers stay up between runs; only the WAF containers are recreated.
 # Output: reports/matrix-<timestamp>/ with one folder per run, compare-*/ and index.md.
 set -euo pipefail
 . "$(dirname "$0")/lib/runtime.sh"
-RULESETS="crs-only,mcp-tuned"; PARANOIAS="1"; ENGINE_ARG=(); PASS=()
+RULESETS="engine-only,crs-defaults"; PARANOIAS="1,2,3,4"; ENGINE_ARG=(); PASS=()
 while [ $# -gt 0 ]; do
   case "$1" in
     --rulesets) RULESETS="$2"; shift 2 ;;
@@ -21,8 +21,11 @@ done
 M="$HARNESS_DIR/reports/matrix-$(date -u +%Y%m%dT%H%M%SZ)"; mkdir -p "$M"
 RUNS=()
 for r in ${RULESETS//,/ }; do
-  for p in ${PARANOIAS//,/ }; do
-    name="$(basename "$r")-pl$p"
+  resolve_ruleset "$r"
+  pls="${PARANOIAS//,/ }"
+  [ "$HARNESS_CRS" = 0 ] && pls="1"   # no CRS loaded: paranoia does not apply, run once
+  for p in $pls; do
+    name="$(basename "$r")-pl$p"; [ "$HARNESS_CRS" = 0 ] && name="$(basename "$r")"
     log "=== matrix run: $name"
     "$(dirname "$0")/run.sh" --ruleset "$r" --paranoia "$p" ${ENGINE_ARG[@]+"${ENGINE_ARG[@]}"} \
        --out "$M/$name" --keep-up ${PASS[@]+"${PASS[@]}"} || warn "run $name exited non-zero"
@@ -50,6 +53,11 @@ s = json.load(open(sys.argv[1]))["summary"]
 print("| [%s](%s/report.md) | %d | %d | %d | %d | %d | %d | %s | %s |" % (sys.argv[2], sys.argv[2], s["pass"], s["fail"], s["TP"], s["FN"], s["FP"], s["TN"], sys.argv[3], sys.argv[4]))
 PY
 done
+# Discovery view across all runs: false positives, sub-threshold hits, what caught each attack.
+RUN_DIRS=(); for n in "${RUNS[@]}"; do RUN_DIRS+=("$M/$n"); done
+python3 -I "$HARNESS_DIR/harness/runner.py" catalog "${RUN_DIRS[@]}" --out "$M" \
+  && echo "" >> "$M/index.md" && echo "Discovery catalog (false positives, near misses, detections per run): [catalog.md](catalog.md)" >> "$M/index.md" \
+  || warn "catalog failed"
 ln -sfn "$(basename "$M")" "$HARNESS_DIR/reports/latest-matrix"
 compose down --remove-orphans >/dev/null 2>&1 || true
 log "matrix summary: $M/index.md"

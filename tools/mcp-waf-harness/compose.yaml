@@ -9,7 +9,7 @@
 #   WAF_RULESET_DIR   absolute path of the rule set folder (before-crs.conf, after-crs.conf)
 #   WAF_ENV_FILE      merged CRS settings (.state/waf.env)
 #   WAF_IMAGE         CRS image tag
-# Plain `compose up` uses rules/crs-only and rules/defaults.env.
+# Plain `compose up` uses rules/crs-defaults and rules/defaults.env.
 
 x-waf-common: &waf-common
   image: ${WAF_IMAGE:-ghcr.io/coreruleset/modsecurity-crs:nginx-alpine}
@@ -35,9 +35,12 @@ x-waf-common: &waf-common
     ERRORLOG: /dev/stderr
     ACCESSLOG: /dev/null
   volumes:
-    - ${WAF_RULESET_DIR:-./rules/crs-only}/before-crs.conf:/etc/modsecurity.d/owasp-crs/rules/REQUEST-900-EXCLUSION-RULES-BEFORE-CRS.conf:ro
-    - ${WAF_RULESET_DIR:-./rules/crs-only}/after-crs.conf:/etc/modsecurity.d/owasp-crs/rules/RESPONSE-999-EXCLUSION-RULES-AFTER-CRS.conf:ro
-    - ${WAF_RULESET_DIR:-./rules/crs-only}:/etc/modsecurity.d/harness-ruleset:ro
+    - ${WAF_RULESET_DIR:-./rules/crs-defaults}/before-crs.conf:/etc/modsecurity.d/owasp-crs/rules/REQUEST-900-EXCLUSION-RULES-BEFORE-CRS.conf:ro
+    - ${WAF_RULESET_DIR:-./rules/crs-defaults}/after-crs.conf:/etc/modsecurity.d/owasp-crs/rules/RESPONSE-999-EXCLUSION-RULES-AFTER-CRS.conf:ro
+    - ${WAF_RULESET_DIR:-./rules/crs-defaults}:/etc/modsecurity.d/harness-ruleset:ro
+    # A rule set may replace the image's ModSecurity include list (rules/engine-only does,
+    # to load the engine without CRS). Otherwise a placeholder goes to an unused path.
+    - ${WAF_SETUP_TEMPLATE:-./images/waf/setup.conf.unused}:${WAF_SETUP_TEMPLATE_TARGET:-/opt/harness/setup.conf.unused}:ro
 
 services:
   # ---------------------------------------------------------------------------

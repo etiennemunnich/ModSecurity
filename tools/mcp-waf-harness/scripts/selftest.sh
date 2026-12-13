@@ -9,9 +9,9 @@ MODE=crs; KEEP=0
 while [ $# -gt 0 ]; do case "$1" in --mode) MODE="$2"; shift 2;; --keep) KEEP=1; shift;; *) shift;; esac; done
 WORK="${SELFTEST_WORK:-$(mktemp -d)}"; mkdir -p "$WORK"
 case "$MODE" in
-  crs)    RULESET=crs-only;  ENGINE=On ;;
+  crs)    RULESET=crs-defaults;  ENGINE=On ;;
   tuned)  RULESET=mcp-tuned; ENGINE=On ;;
-  detect) RULESET=crs-only;  ENGINE=DetectionOnly ;;
+  detect) RULESET=crs-defaults;  ENGINE=DetectionOnly ;;
   *) echo "unknown --mode $MODE" >&2; exit 2 ;;
 esac
 OUT="$HARNESS_DIR/reports/selftest-$(date -u +%Y%m%dT%H%M%SZ)-$MODE"; mkdir -p "$OUT/raw" "$OUT/config/ruleset"

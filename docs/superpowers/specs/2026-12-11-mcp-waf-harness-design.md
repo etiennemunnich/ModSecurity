@@ -108,6 +108,27 @@ server whose tool arguments (paths) CRS path-traversal rules are relevant to.
   (949110/959100 anomaly scoring, 2000xx body errors, or a custom rule below
   900000 with CRITICAL/ERROR severity). Report gives TP/FP/TN/FN for legit and
   attack cases and a hardening score for protocol cases.
+- **Tiers, not opinions.** Testing is discovery against published
+  configurations first. `engine-only` (ModSecurity's published config, no
+  CRS), then `crs-defaults` (the CRS image's published defaults, unchanged) at
+  PL1-4, then CRS plus MCP rules. `rules/defaults.env` sets nothing but the
+  image tag. Harness plumbing (audit logging of every transaction, ports, SSE
+  timeouts) lives in `compose.yaml` and never changes a decision. The first
+  version had non-default limits in `defaults.env`, which made "vanilla CRS"
+  results partly the harness's own hardening. That was the reason for this
+  rule.
+- **Every case states its basis.** `mcp-spec` (quoted MUST/SHOULD),
+  `published-default`, `crs-family`, `realistic-traffic` or `harness`.
+  Results are split by basis.
+- **False positives are explained, not just counted.** Each hit on legitimate
+  traffic records rule id, paranoia-level tag, score, rule file and line,
+  operator, matched variable and value. Sub-threshold hits are kept as well.
+  `matrix.sh` aggregates them per run into `catalog.md`.
+- **MCP rules are headed for a CRS plugin.** CRS 4.31's
+  `docs/PLUGIN-CONTRACT.md` has a sanctioned way to extend allow-lists
+  (`tx.plugin_allowed_methods_<id>`). The image auto-loads plugins from
+  `/opt/owasp-crs/plugins/`. Scoring instead of direct deny, paranoia-level
+  gating and endpoint scoping are to be decided from the discovery data.
 - **Rule sets** are directories (`rules/<name>/` or any path) holding
   `before-crs.conf` and `after-crs.conf` (mounted over the CRS BEFORE/AFTER
   exclusion files), optional `waf.env` (image env overrides) and optional

@@ -91,16 +91,16 @@ waf_services_for() {
 # --mode presets kept for convenience; they only pick a rule set and engine.
 apply_mode_preset() {
   case "$1" in
-    crs)    RULESET="${RULESET:-crs-only}" ;;
+    crs)    RULESET="${RULESET:-crs-defaults}" ;;
     tuned)  RULESET="${RULESET:-mcp-tuned}" ;;
-    detect) RULESET="${RULESET:-crs-only}"; ENGINE="${ENGINE:-DetectionOnly}" ;;
+    detect) RULESET="${RULESET:-crs-defaults}"; ENGINE="${ENGINE:-DetectionOnly}" ;;
     *) die "unknown --mode '$1' (crs|tuned|detect); or use --ruleset <name|path>" ;;
   esac
 }
 
 # Sets RULESET_NAME and RULESET_DIR (absolute) from a name under rules/ or a path.
 resolve_ruleset() {
-  local r="${1:-crs-only}"
+  local r="${1:-crs-defaults}"
   if [ -d "$r" ]; then
     RULESET_DIR="$(cd "$r" && pwd)"
   elif [ -d "$HARNESS_DIR/rules/$r" ]; then
@@ -116,7 +116,21 @@ resolve_ruleset() {
   if [ "${RUNTIME:-}" = finch ]; then
     case "$RULESET_DIR" in "$HOME"/*) ;; *) warn "rule set $RULESET_DIR is outside \$HOME; Finch may not be able to mount it." ;; esac
   fi
-  export WAF_RULESET_DIR="$RULESET_DIR" HARNESS_RULESET="$RULESET_NAME" HARNESS_RULESET_DIR="$RULESET_DIR"
+  # A rule set with its own setup.conf.template replaces the image's include list.
+  if [ -f "$RULESET_DIR/setup.conf.template" ]; then
+    WAF_SETUP_TEMPLATE="$RULESET_DIR/setup.conf.template"
+    WAF_SETUP_TEMPLATE_TARGET=/etc/nginx/templates/modsecurity.d/setup.conf.template
+  else
+    WAF_SETUP_TEMPLATE="$HARNESS_DIR/images/waf/setup.conf.unused"
+    WAF_SETUP_TEMPLATE_TARGET=/opt/harness/setup.conf.unused
+  fi
+  # CRS is loaded unless that template leaves the CRS rules out (paranoia then does not apply).
+  HARNESS_CRS=1
+  if [ -f "$RULESET_DIR/setup.conf.template" ] && ! grep -qE '^[[:space:]]*Include[[:space:]].*owasp-crs/rules' "$RULESET_DIR/setup.conf.template"; then
+    HARNESS_CRS=0
+  fi
+  export WAF_RULESET_DIR="$RULESET_DIR" HARNESS_RULESET="$RULESET_NAME" HARNESS_RULESET_DIR="$RULESET_DIR" \
+         WAF_SETUP_TEMPLATE WAF_SETUP_TEMPLATE_TARGET HARNESS_CRS
 }
 
 # Reads KEY=VALUE lines (comments and blanks ignored) and prints them normalised.
@@ -139,17 +153,22 @@ build_waf_env() {
            END { for (i=1;i<=n;i++) print order[i] "=" val[order[i]] }' "$tmp" > "$merged.all"
   rm -f "$tmp"
   # WAF_* and HARNESS_* keys are for the scripts, not the container
-  grep -v -E '^(WAF_|HARNESS_)' "$merged.all" > "$merged"
-  WAF_IMAGE="$(grep -E '^WAF_IMAGE=' "$merged.all" | tail -1 | cut -d= -f2-)"
+  grep -v -E '^(WAF_|HARNESS_)' "$merged.all" > "$merged" || true   # may be empty: pure defaults
+  WAF_IMAGE="$({ grep -E '^WAF_IMAGE=' "$merged.all" || true; } | tail -1 | cut -d= -f2-)"
   [ -n "${WAF_IMAGE_OVERRIDE:-}" ] && WAF_IMAGE="$WAF_IMAGE_OVERRIDE"
-  HARNESS_ENGINE="$(grep -E '^MODSEC_RULE_ENGINE=' "$merged" | tail -1 | cut -d= -f2-)"
-  WAF_PARANOIA="$(grep -E '^BLOCKING_PARANOIA=' "$merged" | tail -1 | cut -d= -f2-)"
+  # Unset means the image default (engine on, paranoia level 1).
+  HARNESS_ENGINE="$({ grep -E '^MODSEC_RULE_ENGINE=' "$merged" || true; } | tail -1 | cut -d= -f2-)"
+  case "$HARNESS_ENGINE" in ""|on|ON) HARNESS_ENGINE=On ;; detectiononly|DETECTIONONLY) HARNESS_ENGINE=DetectionOnly ;; esac
+  WAF_PARANOIA="$({ grep -E '^BLOCKING_PARANOIA=' "$merged" || true; } | tail -1 | cut -d= -f2-)"
+  WAF_PARANOIA="${WAF_PARANOIA:-1}"
+  [ "${HARNESS_CRS:-1}" = 0 ] && WAF_PARANOIA="n/a"
   export WAF_ENV_FILE="$merged" WAF_IMAGE HARNESS_ENGINE WAF_PARANOIA
 }
 
 # Short label used in report folder names: <ruleset>-pl<N>[-detect]
 run_label() {
   local l="${RULESET_NAME}-pl${WAF_PARANOIA:-1}"
+  [ "${HARNESS_CRS:-1}" = 0 ] && l="$RULESET_NAME"
   [ "${HARNESS_ENGINE:-On}" = "DetectionOnly" ] && l="$l-detect"
   echo "$l"
 }
@@ -159,7 +178,7 @@ snapshot_config() {
   local out="$1/config"
   mkdir -p "$out/ruleset"
   cp "$WAF_ENV_FILE" "$out/waf.env"
-  (cd "$RULESET_DIR" && find . -type f \( -name '*.conf' -o -name '*.env' -o -name '*.json' -o -name '*.data' \) -print | while read -r f; do
+  (cd "$RULESET_DIR" && find . -type f \( -name '*.conf' -o -name '*.env' -o -name '*.json' -o -name '*.data' -o -name '*.template' \) -print | while read -r f; do
       mkdir -p "$out/ruleset/$(dirname "$f")"; cp "$f" "$out/ruleset/$f"; done)
   local digest
   _j() { printf '%s' "$1" | sed -e 's/\\/\\\\/g' -e 's/"/\\"/g'; }

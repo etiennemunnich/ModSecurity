@@ -1,0 +1,9 @@
+# engine-only: replaces the CRS image's /etc/nginx/templates/modsecurity.d/setup.conf.template.
+# Identical to the image's template except that crs-setup.conf, the CRS rules and the
+# plugin includes are left out. What remains is the image's ModSecurity configuration
+# (modsecurity.conf, which follows ModSecurity's modsecurity.conf-recommended: body
+# processors, limits and rules 200000-200007), so this tier shows what the engine does
+# on its own and, by difference, what CRS adds.
+
+Include /etc/modsecurity.d/modsecurity.conf
+Include /etc/modsecurity.d/modsecurity-override.conf

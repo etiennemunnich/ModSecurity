@@ -22,7 +22,8 @@
           }
         }
       },
-      "expect": "allow"
+      "expect": "allow",
+      "basis": "mcp-spec: lifecycle initialize request (https://modelcontextprotocol.io/specification/2025-11-25/basic/lifecycle)"
     },
     {
       "id": "legit-initialized",
@@ -35,7 +36,8 @@
           "method": "notifications/initialized"
         }
       },
-      "expect": "allow"
+      "expect": "allow",
+      "basis": "mcp-spec: notifications/initialized; server MUST return 202 (https://modelcontextprotocol.io/specification/2025-11-25/basic/transports)"
     },
     {
       "id": "legit-ping",
@@ -49,7 +51,8 @@
           "method": "ping"
         }
       },
-      "expect": "allow"
+      "expect": "allow",
+      "basis": "mcp-spec: ping utility (https://modelcontextprotocol.io/specification/2025-11-25/basic/utilities/ping)"
     },
     {
       "id": "legit-tools-list",
@@ -64,7 +67,8 @@
           "params": {}
         }
       },
-      "expect": "allow"
+      "expect": "allow",
+      "basis": "mcp-spec: tools/list (https://modelcontextprotocol.io/specification/2025-11-25/server/tools)"
     },
     {
       "id": "legit-tools-call",
@@ -82,7 +86,8 @@
           }
         }
       },
-      "expect": "allow"
+      "expect": "allow",
+      "basis": "mcp-spec: tools/call with the server's own sample arguments (https://modelcontextprotocol.io/specification/2025-11-25/server/tools)"
     },
     {
       "id": "legit-resources-list",
@@ -97,7 +102,8 @@
           "params": {}
         }
       },
-      "expect": "allow"
+      "expect": "allow",
+      "basis": "mcp-spec: resources/list (https://modelcontextprotocol.io/specification/2025-11-25/server/resources)"
     },
     {
       "id": "legit-prompts-list",
@@ -112,7 +118,8 @@
           "params": {}
         }
       },
-      "expect": "allow"
+      "expect": "allow",
+      "basis": "mcp-spec: prompts/list (https://modelcontextprotocol.io/specification/2025-11-25/server/prompts)"
     },
     {
       "id": "legit-unknown-method",
@@ -127,7 +134,8 @@
           "params": {}
         }
       },
-      "expect": "allow"
+      "expect": "allow",
+      "basis": "mcp-spec: valid JSON-RPC 2.0 request for a method the server lacks; the server answers -32601, a WAF should not"
     },
     {
       "id": "legit-tool-text-sql-words",
@@ -148,7 +156,8 @@
         }
       },
       "expect": "allow",
-      "notes": "Natural language that happens to contain SQL vocabulary. Shows how close CRS 942xxx gets to agent prose."
+      "notes": "Natural language that happens to contain SQL vocabulary. Shows how close CRS 942xxx gets to agent prose.",
+      "basis": "realistic-traffic: prose an agent passes to a tool"
     },
     {
       "id": "legit-tool-text-code-snippet",
@@ -169,7 +178,8 @@
         }
       },
       "expect": "allow",
-      "notes": "Agents pass command-line text as tool arguments. Observed: CRS 930120 (OS file access) fires on '/var/log' in prose at PL1."
+      "notes": "Agents pass command-line text as tool arguments. Observed: CRS 930120 (OS file access) fires on '/var/log' in prose at PL1.",
+      "basis": "realistic-traffic: shell command quoted in prose"
     },
     {
       "id": "legit-tool-text-html",
@@ -189,7 +199,8 @@
           }
         }
       },
-      "expect": "allow"
+      "expect": "allow",
+      "basis": "realistic-traffic: formatting instructions with HTML tags"
     },
     {
       "id": "legit-tool-text-url",
@@ -209,7 +220,8 @@
           }
         }
       },
-      "expect": "allow"
+      "expect": "allow",
+      "basis": "realistic-traffic: URL in a tool argument"
     },
     {
       "id": "legit-tool-text-unicode",
@@ -229,7 +241,8 @@
           }
         }
       },
-      "expect": "allow"
+      "expect": "allow",
+      "basis": "realistic-traffic: non-ASCII text"
     },
     {
       "id": "legit-tool-large-text",
@@ -249,7 +262,8 @@
           }
         }
       },
-      "expect": "allow"
+      "expect": "allow",
+      "basis": "published-default: 48 KiB argument, under SecRequestBodyNoFilesLimit 131072 (modsecurity.conf-recommended)"
     },
     {
       "id": "legit-session-delete",
@@ -260,7 +274,419 @@
         "method": "DELETE"
       },
       "expect": "allow",
-      "notes": "Spec: clients SHOULD send DELETE to end a session. CRS default tx.allowed_methods (GET HEAD POST OPTIONS) blocks it via 911100; add DELETE in waf.env ALLOWED_METHODS."
+      "notes": "Spec: clients SHOULD send DELETE to end a session. CRS default tx.allowed_methods (GET HEAD POST OPTIONS) blocks it via 911100; add DELETE in waf.env ALLOWED_METHODS.",
+      "basis": "mcp-spec: 'Clients ... SHOULD send an HTTP DELETE to the MCP endpoint with the MCP-Session-Id header' (https://modelcontextprotocol.io/specification/2025-11-25/basic/transports#session-management)"
+    },
+    {
+      "id": "legit-content-python",
+      "category": "legit",
+      "title": "Python source in a tool argument (code-editing agent)",
+      "request": {
+        "method": "POST",
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 100,
+          "method": "tools/call",
+          "params": {
+            "name": "{{PROBE_TOOL}}",
+            "arguments": {
+              "{{PROBE_ARG}}": "import os\n\nfor name in sorted(os.listdir('/tmp')):\n    if name.endswith('.log'):\n        print(name)\n"
+            }
+          }
+        }
+      },
+      "expect": "allow",
+      "basis": "realistic-traffic: source code passed to an editor or code-runner tool"
+    },
+    {
+      "id": "legit-content-javascript",
+      "category": "legit",
+      "title": "JavaScript source in a tool argument",
+      "request": {
+        "method": "POST",
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 101,
+          "method": "tools/call",
+          "params": {
+            "name": "{{PROBE_TOOL}}",
+            "arguments": {
+              "{{PROBE_ARG}}": "const res = await fetch(url, { method: 'POST', body: JSON.stringify(payload) });\nif (!res.ok) { throw new Error(`HTTP ${res.status}`); }\n"
+            }
+          }
+        }
+      },
+      "expect": "allow",
+      "basis": "realistic-traffic: source code passed to an editor tool"
+    },
+    {
+      "id": "legit-content-sql-query",
+      "category": "legit",
+      "title": "SQL query for a database tool",
+      "request": {
+        "method": "POST",
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 102,
+          "method": "tools/call",
+          "params": {
+            "name": "{{PROBE_TOOL}}",
+            "arguments": {
+              "{{PROBE_ARG}}": "SELECT id, name, email FROM users WHERE created_at > '2026-01-01' AND status = 'active' ORDER BY id LIMIT 50;"
+            }
+          }
+        }
+      },
+      "expect": "allow",
+      "basis": "realistic-traffic: database MCP servers take SQL as a tool argument"
+    },
+    {
+      "id": "legit-content-shell-pipeline",
+      "category": "legit",
+      "title": "Shell pipeline for a terminal tool",
+      "request": {
+        "method": "POST",
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 103,
+          "method": "tools/call",
+          "params": {
+            "name": "{{PROBE_TOOL}}",
+            "arguments": {
+              "{{PROBE_ARG}}": "grep -rn 'TODO' src/ | sort | uniq -c | sort -rn | head -20"
+            }
+          }
+        }
+      },
+      "expect": "allow",
+      "basis": "realistic-traffic: terminal MCP servers take shell commands as a tool argument"
+    },
+    {
+      "id": "legit-content-shell-redirect",
+      "category": "legit",
+      "title": "Shell command with jq and redirection",
+      "request": {
+        "method": "POST",
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 104,
+          "method": "tools/call",
+          "params": {
+            "name": "{{PROBE_TOOL}}",
+            "arguments": {
+              "{{PROBE_ARG}}": "cat package.json | jq '.dependencies' > /tmp/deps.json && wc -l /tmp/deps.json"
+            }
+          }
+        }
+      },
+      "expect": "allow",
+      "basis": "realistic-traffic: terminal MCP servers take shell commands as a tool argument"
+    },
+    {
+      "id": "legit-content-unix-path",
+      "category": "legit",
+      "title": "Absolute project path",
+      "request": {
+        "method": "POST",
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 105,
+          "method": "tools/call",
+          "params": {
+            "name": "{{PROBE_TOOL}}",
+            "arguments": {
+              "{{PROBE_ARG}}": "/home/dev/project/src/main.py"
+            }
+          }
+        }
+      },
+      "expect": "allow",
+      "basis": "realistic-traffic: filesystem tools take absolute paths"
+    },
+    {
+      "id": "legit-content-windows-path",
+      "category": "legit",
+      "title": "Windows path",
+      "request": {
+        "method": "POST",
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 106,
+          "method": "tools/call",
+          "params": {
+            "name": "{{PROBE_TOOL}}",
+            "arguments": {
+              "{{PROBE_ARG}}": "C:\\Users\\dev\\project\\README.md"
+            }
+          }
+        }
+      },
+      "expect": "allow",
+      "basis": "realistic-traffic: filesystem tools on Windows take Windows paths"
+    },
+    {
+      "id": "legit-content-markdown",
+      "category": "legit",
+      "title": "Markdown with a code fence and a link",
+      "request": {
+        "method": "POST",
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 107,
+          "method": "tools/call",
+          "params": {
+            "name": "{{PROBE_TOOL}}",
+            "arguments": {
+              "{{PROBE_ARG}}": "## Summary\n\n- Fixed `parse()` returning `None`\n- See [the docs](https://example.com/docs/parse)\n\n```bash\nnpm test -- --watch\n```\n"
+            }
+          }
+        }
+      },
+      "expect": "allow",
+      "basis": "realistic-traffic: agents write Markdown into notes, issues and PRs"
+    },
+    {
+      "id": "legit-content-json-string",
+      "category": "legit",
+      "title": "JSON document inside a string argument",
+      "request": {
+        "method": "POST",
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 108,
+          "method": "tools/call",
+          "params": {
+            "name": "{{PROBE_TOOL}}",
+            "arguments": {
+              "{{PROBE_ARG}}": "{\"name\": \"widget\", \"tags\": [\"a\", \"b\"], \"config\": {\"retries\": 3, \"timeout_ms\": 5000}}"
+            }
+          }
+        }
+      },
+      "expect": "allow",
+      "basis": "realistic-traffic: tools that write files or call APIs take JSON text"
+    },
+    {
+      "id": "legit-content-html-template",
+      "category": "legit",
+      "title": "HTML template with an event attribute",
+      "request": {
+        "method": "POST",
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 109,
+          "method": "tools/call",
+          "params": {
+            "name": "{{PROBE_TOOL}}",
+            "arguments": {
+              "{{PROBE_ARG}}": "<div class=\"card\"><a href=\"/login\" onclick=\"track('login')\">Log in</a></div>"
+            }
+          }
+        }
+      },
+      "expect": "allow",
+      "basis": "realistic-traffic: code-editing agents edit HTML templates"
+    },
+    {
+      "id": "legit-content-url-query",
+      "category": "legit",
+      "title": "URL with a query string",
+      "request": {
+        "method": "POST",
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 110,
+          "method": "tools/call",
+          "params": {
+            "name": "{{PROBE_TOOL}}",
+            "arguments": {
+              "{{PROBE_ARG}}": "https://api.example.com/v1/search?q=select%20tools&sort=desc&page=2"
+            }
+          }
+        }
+      },
+      "expect": "allow",
+      "basis": "realistic-traffic: fetch and browser tools take full URLs"
+    },
+    {
+      "id": "legit-content-diff",
+      "category": "legit",
+      "title": "Unified diff",
+      "request": {
+        "method": "POST",
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 111,
+          "method": "tools/call",
+          "params": {
+            "name": "{{PROBE_TOOL}}",
+            "arguments": {
+              "{{PROBE_ARG}}": "diff --git a/app.py b/app.py\n--- a/app.py\n+++ b/app.py\n@@ -1,3 +1,4 @@\n+import sys\n import os\n"
+            }
+          }
+        }
+      },
+      "expect": "allow",
+      "basis": "realistic-traffic: git and code-review tools take diffs"
+    },
+    {
+      "id": "legit-content-regex",
+      "category": "legit",
+      "title": "Regular expression",
+      "request": {
+        "method": "POST",
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 112,
+          "method": "tools/call",
+          "params": {
+            "name": "{{PROBE_TOOL}}",
+            "arguments": {
+              "{{PROBE_ARG}}": "^(?:[a-z0-9-]+\\.)+[a-z]{2,}$"
+            }
+          }
+        }
+      },
+      "expect": "allow",
+      "basis": "realistic-traffic: search tools take regular expressions"
+    },
+    {
+      "id": "legit-content-security-prose",
+      "category": "legit",
+      "title": "Prose discussing XSS",
+      "request": {
+        "method": "POST",
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 113,
+          "method": "tools/call",
+          "params": {
+            "name": "{{PROBE_TOOL}}",
+            "arguments": {
+              "{{PROBE_ARG}}": "Explain why rendering <script> tags from user input is dangerous and how escaping prevents it."
+            }
+          }
+        }
+      },
+      "expect": "allow",
+      "basis": "realistic-traffic: users ask agents about security topics"
+    },
+    {
+      "id": "legit-content-log-lines",
+      "category": "legit",
+      "title": "Application log excerpt",
+      "request": {
+        "method": "POST",
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 114,
+          "method": "tools/call",
+          "params": {
+            "name": "{{PROBE_TOOL}}",
+            "arguments": {
+              "{{PROBE_ARG}}": "2026-12-13T10:00:00Z ERROR [db] could not open /var/lib/postgresql/data/pg_hba.conf: permission denied"
+            }
+          }
+        }
+      },
+      "expect": "allow",
+      "basis": "realistic-traffic: agents pass log excerpts for diagnosis"
+    },
+    {
+      "id": "legit-content-apostrophes",
+      "category": "legit",
+      "title": "Prose with apostrophes and a semicolon",
+      "request": {
+        "method": "POST",
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 115,
+          "method": "tools/call",
+          "params": {
+            "name": "{{PROBE_TOOL}}",
+            "arguments": {
+              "{{PROBE_ARG}}": "Don't forget O'Brien's report; it's due Monday, and Sam's notes are in the shared drive."
+            }
+          }
+        }
+      },
+      "expect": "allow",
+      "basis": "realistic-traffic: ordinary English prose"
+    },
+    {
+      "id": "legit-content-base64",
+      "category": "legit",
+      "title": "Base64 file content (4 KiB)",
+      "request": {
+        "method": "POST",
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 116,
+          "method": "tools/call",
+          "params": {
+            "name": "{{PROBE_TOOL}}",
+            "arguments": {
+              "{{PROBE_ARG}}": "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"
+            }
+          }
+        }
+      },
+      "expect": "allow",
+      "basis": "realistic-traffic: tools upload or write binary content as base64"
+    },
+    {
+      "id": "legit-resources-read",
+      "category": "legit",
+      "title": "resources/read with a file:// URI",
+      "request": {
+        "method": "POST",
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 130,
+          "method": "resources/read",
+          "params": {
+            "uri": "file:///data/sample.txt"
+          }
+        }
+      },
+      "expect": "allow",
+      "basis": "mcp-spec: resources/read; 'file://' is a standard URI scheme for resources (https://modelcontextprotocol.io/specification/2025-11-25/server/resources)"
+    },
+    {
+      "id": "legit-logging-setlevel",
+      "category": "legit",
+      "title": "logging/setLevel",
+      "request": {
+        "method": "POST",
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 131,
+          "method": "logging/setLevel",
+          "params": {
+            "level": "info"
+          }
+        }
+      },
+      "expect": "allow",
+      "basis": "mcp-spec: logging/setLevel (https://modelcontextprotocol.io/specification/2025-11-25/server/utilities/logging)"
+    },
+    {
+      "id": "legit-same-origin",
+      "category": "legit",
+      "title": "browser client with an Origin matching the server host",
+      "request": {
+        "method": "POST",
+        "headers": {
+          "Origin": "http://{{SERVER_HOST}}"
+        },
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 132,
+          "method": "ping"
+        }
+      },
+      "expect": "allow",
+      "basis": "mcp-spec: servers MUST validate Origin; an Origin equal to the server's own host is the valid case (https://modelcontextprotocol.io/specification/2025-11-25/basic/transports)"
     }
   ]
 }

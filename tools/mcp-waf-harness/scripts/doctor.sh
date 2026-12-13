@@ -18,6 +18,6 @@ if command -v python3 >/dev/null 2>&1 && python3 -c 'import sys; sys.exit(0 if s
 else
   warn "python3 >= 3.9 not found; run.sh will use --in-container (compare.sh and matrix.sh need host python3)"
 fi
-resolve_ruleset crs-only; build_waf_env
+resolve_ruleset crs-defaults; build_waf_env
 compose config --quiet && log "compose file: ok"
 log "rule sets: $(cd "$HARNESS_DIR/rules" && ls -d */ | tr -d / | grep -v '^_' | tr '\n' ' ')"

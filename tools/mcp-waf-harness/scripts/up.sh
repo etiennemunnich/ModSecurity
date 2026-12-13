@@ -19,7 +19,7 @@ while [ $# -gt 0 ]; do
   esac
 done
 detect_runtime; ensure_runtime_ready
-resolve_ruleset "${RULESET:-crs-only}"; build_waf_env
+resolve_ruleset "${RULESET:-crs-defaults}"; build_waf_env
 SERVERS="${SERVERS_ARG[*]:-${SERVERS:-$(default_servers)}}"
 log "rule set=$RULESET_NAME engine=$HARNESS_ENGINE paranoia=$WAF_PARANOIA servers: $SERVERS"
 # shellcheck disable=SC2046

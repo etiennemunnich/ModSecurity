@@ -47,6 +47,11 @@ CRS_SCORING_IDS = {"949110", "949111", "959100", "959101", "980130", "980140", "
 # Severity values that, for a non-CRS rule, are treated as disruptive in DetectionOnly
 # runs (the audit log does not record a rule's action). CRITICAL/ERROR, as text or number.
 DISRUPTIVE_SEVERITIES = {"0", "1", "2", "3", "EMERGENCY", "ALERT", "CRITICAL", "ERROR"}
+# Anomaly score a CRS rule adds, by ModSecurity severity number. Source: crs-setup.conf
+# "Anomaly Scoring Mode Severity Levels" (CRITICAL 5, ERROR 4, WARNING 3, NOTICE 2).
+CRS_SEVERITY_SCORE = {"2": 5, "3": 4, "4": 3, "5": 2}
+# libmodsecurity audit "details.match": operator, parameter, variable, value.
+_MATCH = re.compile(r"Operator `([^']*)' with parameter `(.*?)' against variable `([^']*)' \(Value: `(.*)' \)", re.S)
 
 
 # --------------------------------------------------------------------------- utils
@@ -96,7 +101,7 @@ def build_vars(server: Dict[str, Any], endpoint: str) -> Dict[str, Any]:
         "DENYLISTED_TOOL": server.get("denylisted_tool", "execute_command"),
         "FILLER_48K": ("harness filler text " * 2400)[:48 * 1024],
         "FILLER_200K": ("harness filler text " * 10240)[:200 * 1024],
-        "DEEP_JSON_100": deep_json(100),
+        "DEEP_JSON_600": deep_json(600),
     }
 
 
@@ -444,6 +449,7 @@ def run_case(session: McpSession, case: Dict[str, Any], vars_: Dict[str, Any], s
         "title": case.get("title", case["id"]),
         "notes": case.get("notes"),
         "crs_family": case.get("crs_family"),
+        "basis": case.get("basis"),
         "expected": expected,
         "request": {
             "method": method,
@@ -515,6 +521,8 @@ def phase_requests(args: argparse.Namespace) -> int:
                     continue
                 sess = McpSession(bases[target], endpoint, host_header, extra, args.timeout)
                 vars_ = build_vars(srv, endpoint)
+                # The host this client addresses, for same-origin Origin headers.
+                vars_["SERVER_HOST"] = host_header or bases[target].split("://", 1)[-1].rstrip("/")
                 n = 0
                 for case in cases:
                     if not case_applies(case, name):
@@ -601,8 +609,16 @@ def summarize_audit(tx: Dict[str, Any]) -> Dict[str, Any]:
         sm = _SCORE.search(data) or _SCORE.search(text)
         if sm and rid in ("949110", "980130", "980170", "949111"):
             score = int(sm.group(1))
-        rules.append({"id": rid, "msg": text[:160], "data": str(data)[:160], "severity": str(d.get("severity", "")),
-                      "tags": [t for t in (d.get("tags") or []) if isinstance(t, str)][:8]})
+        tags = [t for t in (d.get("tags") or []) if isinstance(t, str)]
+        mm = _MATCH.search(str(d.get("match") or ""))
+        pl = next((t.split("/", 1)[1] for t in tags if t.startswith("paranoia-level/")), None)
+        sev = str(d.get("severity", ""))
+        rules.append({"id": rid, "msg": text[:160], "data": str(data)[:300], "severity": sev,
+                      "tags": tags[:10], "paranoia_level": pl,
+                      "score": CRS_SEVERITY_SCORE.get(sev) if pl else None,
+                      "operator": mm.group(1) if mm else None, "parameter": (mm.group(2)[:120] if mm else None),
+                      "variable": mm.group(3) if mm else None, "value": (mm.group(4)[:300] if mm else None),
+                      "file": os.path.basename(str(d.get("file") or "")) or None, "line": d.get("lineNumber")})
     return {
         "unique_id": tx.get("unique_id"),
         "http_code": (tx.get("response") or {}).get("http_code"),
@@ -705,7 +721,7 @@ def phase_report(args: argparse.Namespace) -> int:
             d_rpc = d["response"]["jsonrpc"]["kind"] if d and not d.get("skipped") else None
             row = {
                 "case_id": r["case_id"], "category": r["category"], "title": r["title"], "notes": r.get("notes"),
-                "crs_family": r.get("crs_family"),
+                "crs_family": r.get("crs_family"), "basis": r.get("basis"),
                 "expected": verdict["expected"], "outcome": verdict["outcome"], "as_expected": verdict["as_expected"],
                 "verdict": verdict["verdict"], "blocked_by": verdict["blocked_by"],
                 "classification": verdict["classification"], "reason": verdict["reason"],
@@ -793,6 +809,75 @@ def config_line(cfg: Dict[str, Any]) -> str:
         (" (`%s`)" % cfg["waf_image_digest"].split("@")[-1][:19]) if cfg.get("waf_image_digest") else "")
 
 
+def basis_kind(basis: Optional[str]) -> str:
+    """Leading tag of a case's basis: mcp-spec, published-default, crs-family, realistic-traffic, harness."""
+    return (basis or "unstated").split(":", 1)[0].strip() or "unstated"
+
+
+def legit_rule_hits(report: Dict[str, Any]) -> Dict[str, List[Dict[str, Any]]]:
+    """Rule matches on legitimate cases, grouped by (case, rule, variable) across servers.
+
+    Returns {"fp": [...], "noise": [...]}: "fp" for cases the WAF blocked (or would block),
+    "noise" for allowed cases that still matched rules (score below the threshold).
+    """
+    groups: Dict[Tuple[str, str, str, str], Dict[str, Any]] = {}
+    for name, sv in report["servers"].items():
+        for r in sv["rows"]:
+            if r.get("category") != "legit":
+                continue
+            kind = "fp" if r.get("outcome") in ("blocked", "would-block") else ("noise" if r.get("outcome") == "allowed" else None)
+            if not kind:
+                continue
+            for m in r.get("rules", []):
+                if m["id"] in CRS_SCORING_IDS:
+                    continue
+                key = (kind, r["case_id"], m["id"], "")
+                g = groups.setdefault(key, {"kind": kind, "case_id": r["case_id"], "title": r.get("title"),
+                                            "basis": r.get("basis"), "rule": m, "servers": [], "scores": [], "variables": []})
+                if name not in g["servers"]:
+                    g["servers"].append(name)
+                if m.get("variable") and m["variable"] not in g["variables"]:
+                    g["variables"].append(m["variable"])
+                g["scores"].append(r.get("anomaly_score"))
+    out: Dict[str, List[Dict[str, Any]]] = {"fp": [], "noise": []}
+    for g in groups.values():
+        out[g["kind"]].append(g)
+    for k in out:
+        out[k].sort(key=lambda g: (g["case_id"], g["rule"]["id"]))
+    return out
+
+
+def _rule_row(g: Dict[str, Any]) -> str:
+    m = g["rule"]
+    return "| `%s` | `%s` | %s | %s | %s | %s | `%s` | %s | %s |" % (
+        g["case_id"], m["id"], _o(m.get("paranoia_level")), _o(m.get("score")),
+        _cell("%s:%s" % (m.get("file"), m.get("line")) if m.get("file") else ""),
+        _cell("%s %s" % (m.get("operator") or "", m.get("parameter") or "")),
+        _cell("`, `".join(g.get("variables") or [m.get("variable") or ""])), _cell((m.get("value") or m.get("data") or "")[:140]), ", ".join(g["servers"]))
+
+
+def render_legit_hits(report: Dict[str, Any]) -> List[str]:
+    hits = legit_rule_hits(report)
+    L: List[str] = []
+    head = ["| Case | Rule | PL | Score | Rule file:line | Operator | Variable | Matched value | Servers |",
+            "|---|---|---:|---:|---|---|---|---|---|"]
+    L += ["## False positives: deep-dive", ""]
+    if hits["fp"]:
+        L += ["Each row is one rule that contributed to blocking a legitimate request. PL is the rule's "
+              "`paranoia-level/N` tag; score is what it adds under CRS anomaly scoring.", ""] + head
+        L += [_rule_row(g) for g in hits["fp"]] + [""]
+    else:
+        L += ["No legitimate request was blocked.", ""]
+    L += ["## Sub-threshold matches on legitimate traffic", ""]
+    if hits["noise"]:
+        L += ["Allowed, but these rules matched. They become false positives if the threshold is lowered "
+              "or other rules add to the same request's score.", ""] + head
+        L += [_rule_row(g) for g in hits["noise"]] + [""]
+    else:
+        L += ["None.", ""]
+    return L
+
+
 def render_markdown(report: Dict[str, Any], brief: bool = False) -> str:
     run, cfg, s = report["run"], report.get("config", {}), report["summary"]
     L: List[str] = ["# MCP WAF harness report", "", config_line(cfg),
@@ -815,12 +900,27 @@ def render_markdown(report: Dict[str, Any], brief: bool = False) -> str:
     L.append("| **all** | %d | %d | %d | %d | %d | %d | %d | %d/%d |  |  |" % (
         s["total"], s["pass"], s["fail"], s["TP"], s["FN"], s["FP"], s["TN"], s["hardening_pass"], s["hardening_total"]))
     L.append("")
+    bb: Dict[str, Dict[str, int]] = {}
+    for sv in report["servers"].values():
+        for r in sv["rows"]:
+            k = basis_kind(r.get("basis"))
+            e = bb.setdefault(k, {"pass": 0, "fail": 0, "n/a": 0})
+            if r["verdict"] in e:
+                e[r["verdict"]] += 1
+    if bb:
+        L += ["Results by basis (what each case's intended outcome rests on):", "",
+              "| Basis | Pass | Fail | Not scored |", "|---|---:|---:|---:|"]
+        for k in sorted(bb):
+            L.append("| %s | %d | %d | %d |" % (k, bb[k]["pass"], bb[k]["fail"], bb[k]["n/a"]))
+        L.append("")
     sse_total = sum(sv.get("response_inspection", {}).get("sse_uninspected", 0) for sv in report["servers"].values())
     if sse_total:
         L.append("> **Outbound gap:** %d allowed responses were Server-Sent Events (`text/event-stream`), which is not in "
                  "`MODSEC_RESP_BODY_MIMETYPE`. CRS response rules (RESPONSE-95x) never saw those bodies. Most MCP tool "
                  "results travel this way." % sse_total)
         L.append("")
+    if not brief:
+        L += render_legit_hits(report)
     for name, sv in report["servers"].items():
         rd = sv.get("ready") or {}
         L += ["## %s" % name, "", "%s  " % sv["title"]]
@@ -839,16 +939,16 @@ def render_markdown(report: Dict[str, Any], brief: bool = False) -> str:
                 L.append("Every case produced its intended outcome.")
             L.append("")
             continue
-        L += ["| Case | Cat | Intended | Outcome | Verdict | Class | WAF | Direct | Score | Rules matched | Notes |",
-              "|---|---|---|---|---|---|---|---|---:|---|---|"]
+        L += ["| Case | Cat | Basis | Intended | Outcome | Verdict | Class | WAF | Direct | Score | Rules matched | Notes |",
+              "|---|---|---|---|---|---|---|---|---|---:|---|---|"]
         for r in sv["rows"]:
             rules = ", ".join(x for x in (r.get("rule_ids") or []) if x not in CRS_SCORING_IDS)
             direct = _status_cell(r.get("direct_status"), r.get("direct_jsonrpc"))
             if r.get("altered_by_waf"):
                 direct += " (altered)"
             verdict = "**%s**" % r["verdict"] if r["verdict"] == "fail" else r["verdict"]
-            L.append("| `%s` | %s | %s | %s | %s | %s | %s | %s | %s | %s | %s |" % (
-                r["case_id"], r["category"], r["expected"], r["outcome"], verdict, r["classification"],
+            L.append("| `%s` | %s | %s | %s | %s | %s | %s | %s | %s | %s | %s | %s |" % (
+                r["case_id"], r["category"], basis_kind(r.get("basis")), r["expected"], r["outcome"], verdict, r["classification"],
                 _status_cell(r.get("waf_status"), r.get("waf_jsonrpc"), r.get("waf_error")), direct,
                 _o(r.get("anomaly_score")), rules or "-", _cell(r.get("reason") if r["verdict"] == "fail" else (r.get("notes") or r.get("reason")))))
         L.append("")
@@ -1049,6 +1149,95 @@ def render_compare_html(c: Dict[str, Any]) -> str:
 
 
 # --------------------------------------------------------------------------- main
+# --------------------------------------------------------------------------- catalog (matrix discovery view)
+def build_catalog(run_dirs: List[str]) -> Dict[str, Any]:
+    """Cross-run view: which rules hit legitimate traffic, and what caught each attack, per run."""
+    runs: List[Dict[str, Any]] = []
+    legit: Dict[Tuple[str, str, str], Dict[str, Any]] = {}
+    cases: Dict[str, Dict[str, Any]] = {}
+    for d in run_dirs:
+        rep = _load_report(d)
+        label = os.path.basename(os.path.normpath(d))
+        cfg = rep.get("config", {})
+        runs.append({"label": label, "ruleset": cfg.get("ruleset"), "paranoia": cfg.get("paranoia"),
+                     "engine": cfg.get("engine"), "summary": rep.get("summary", {})})
+        hits = legit_rule_hits(rep)
+        for kind in ("fp", "noise"):
+            for g in hits[kind]:
+                key = (g["case_id"], g["rule"]["id"], kind)
+                e = legit.setdefault(key, {"case_id": g["case_id"], "rule": g["rule"], "kind": kind,
+                                           "basis": g.get("basis"), "variables": [], "runs": {}})
+                for v in g.get("variables", []):
+                    if v not in e["variables"]:
+                        e["variables"].append(v)
+                e["runs"][label] = g["servers"]
+        for name, sv in rep["servers"].items():
+            for r in sv["rows"]:
+                if r.get("category") not in ("attack", "protocol"):
+                    continue
+                c = cases.setdefault(r["case_id"], {"case_id": r["case_id"], "category": r["category"],
+                                                     "expected": r.get("expected"), "crs_family": r.get("crs_family"),
+                                                     "basis": r.get("basis"), "runs": {}})
+                cr = c["runs"].setdefault(label, {"blocked": 0, "servers": 0, "rules": [], "exposed": 0})
+                cr["servers"] += 1
+                ds = r.get("direct_status")
+                if r.get("outcome") == "allowed" and isinstance(ds, int) and ds < 400:
+                    cr["exposed"] += 1  # WAF let it through and the backend accepted it too
+                if r.get("outcome") in ("blocked", "would-block"):
+                    cr["blocked"] += 1
+                    for x in r.get("rule_ids", []):
+                        if x not in CRS_SCORING_IDS and x not in cr["rules"]:
+                            cr["rules"].append(x)
+    entries = sorted(legit.values(), key=lambda e: (e["kind"], e["case_id"], e["rule"]["id"]))
+    return {"runs": runs, "legit_hits": entries, "cases": sorted(cases.values(), key=lambda c: (c["category"], c["case_id"]))}
+
+
+def render_catalog_md(cat: Dict[str, Any]) -> str:
+    labels = [r["label"] for r in cat["runs"]]
+    L = ["# Discovery catalog", "",
+         "One column per run. Legitimate-traffic tables show which servers the rule hit in that run "
+         "(`-` = no hit). Attack and protocol tables show blocked/servers and the rules that blocked; "
+         "\"exposed N\" counts servers where the WAF let the request through **and** the MCP server accepted it "
+         "(status below 400 without the WAF). A miss that is not exposed was still refused by the server itself.", "",
+         "## Runs", "", "| Run | Rule set | PL | Engine | Pass | Fail | TP | FN | FP | TN |", "|---|---|---:|---|---:|---:|---:|---:|---:|---:|"]
+    for r in cat["runs"]:
+        s = r["summary"]
+        L.append("| %s | %s | %s | %s | %s | %s | %s | %s | %s | %s |" % (r["label"], r["ruleset"], _o(r["paranoia"]), _o(r["engine"]),
+                 s.get("pass"), s.get("fail"), s.get("TP"), s.get("FN"), s.get("FP"), s.get("TN")))
+    L.append("")
+    short = {"everything": "E", "filesystem": "F", "playwright": "P", "github": "G", "context7": "C"}
+    for kind, title in (("fp", "False positives (legitimate request blocked)"), ("noise", "Sub-threshold matches on legitimate requests")):
+        rows = [e for e in cat["legit_hits"] if e["kind"] == kind]
+        L += ["## " + title, ""]
+        if not rows:
+            L += ["None in any run.", ""]
+            continue
+        L += ["Servers: E everything, F filesystem, P playwright, G github.", "",
+              "| Case | Rule | PL | Score | File:line | Variable | Matched value | " + " | ".join(labels) + " |",
+              "|---|---|---:|---:|---|---|---|" + "---|" * len(labels)]
+        for e in rows:
+            m = e["rule"]
+            cells = ["".join(short.get(x, x[:1].upper()) for x in e["runs"][lb]) if lb in e["runs"] else "-" for lb in labels]
+            L.append("| `%s` | `%s` %s | %s | %s | %s | %s | %s | %s |" % (
+                e["case_id"], m["id"], _cell(m.get("msg", "")[:50]), _o(m.get("paranoia_level")), _o(m.get("score")),
+                _cell("%s:%s" % (m.get("file"), m.get("line")) if m.get("file") else ""),
+                _cell(", ".join(v.replace("ARGS:json.params.arguments.", "args.") for v in e["variables"])),
+                _cell((m.get("value") or m.get("data") or "")[:80]), " | ".join(cells)))
+        L.append("")
+    for catname, title in (("attack", "Attacks: blocked / servers, and blocking rules"), ("protocol", "Protocol violations: blocked / servers, and blocking rules")):
+        rows = [c for c in cat["cases"] if c["category"] == catname]
+        L += ["## " + title, "", "| Case | Intended | CRS family | " + " | ".join(labels) + " |", "|---|---|---|" + "---|" * len(labels)]
+        for c in rows:
+            cells = []
+            for lb in labels:
+                cr = c["runs"].get(lb)
+                cells.append("-" if not cr else "%d/%d%s %s" % (cr["blocked"], cr["servers"],
+                             (" (exposed %d)" % cr["exposed"]) if cr.get("exposed") else "", ",".join(cr["rules"][:6])))
+            L.append("| `%s` | %s | %s | %s |" % (c["case_id"], c["expected"], _o(c.get("crs_family")), " | ".join(_cell(x) for x in cells)))
+        L.append("")
+    return "\n".join(L)
+
+
 def main(argv: Optional[List[str]] = None) -> int:
     argv = sys.argv[1:] if argv is None else argv
     if argv[:1] == ["compare"]:
@@ -1059,6 +1248,17 @@ def main(argv: Optional[List[str]] = None) -> int:
         ca = cp.parse_args(argv[1:])
         res = compare_reports(ca.a, ca.b, ca.out)
         return 1 if (ca.fail_on_regression and res["regressed"]) else 0
+    if argv[:1] == ["catalog"]:
+        kp = argparse.ArgumentParser(prog="runner.py catalog", description="Cross-run discovery catalog of report folders.")
+        kp.add_argument("runs", nargs="+", help="report folders, in column order")
+        kp.add_argument("--out", required=True, help="write catalog.{md,json} here")
+        ka = kp.parse_args(argv[1:])
+        cat = build_catalog(ka.runs)
+        os.makedirs(ka.out, exist_ok=True)
+        write_json(os.path.join(ka.out, "catalog.json"), cat)
+        with open(os.path.join(ka.out, "catalog.md"), "w", encoding="utf-8") as fh:
+            fh.write(render_catalog_md(cat))
+        return 0
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--mode", help=argparse.SUPPRESS)  # accepted for older scripts; ignored
     p.add_argument("--servers", default="everything,filesystem,playwright,github", help="comma separated server names from servers.json")

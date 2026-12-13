@@ -1,0 +1,1 @@
+# Not mounted for rule sets without their own setup.conf.template (compose needs a source path).

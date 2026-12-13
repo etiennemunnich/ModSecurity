@@ -6,7 +6,7 @@
 set -euo pipefail
 . "$(dirname "$0")/lib/runtime.sh"
 load_env_file
-RULESET="crs-only"; export PARANOIA=""  # read by build_waf_env
+RULESET="crs-defaults"; export PARANOIA=""  # read by build_waf_env
 while [ $# -gt 0 ]; do
   case "$1" in --paranoia) PARANOIA="$2"; shift 2 ;; -h|--help) sed -n '2,6p' "$0"; exit 0 ;; *) RULESET="$1"; shift ;; esac
 done
@@ -18,6 +18,7 @@ OUTPUT="$("$RUNTIME" run --rm --env-file "$WAF_ENV_FILE" -e BACKEND=http://127.0
   -v "$RULESET_DIR/before-crs.conf:/etc/modsecurity.d/owasp-crs/rules/REQUEST-900-EXCLUSION-RULES-BEFORE-CRS.conf:ro" \
   -v "$RULESET_DIR/after-crs.conf:/etc/modsecurity.d/owasp-crs/rules/RESPONSE-999-EXCLUSION-RULES-AFTER-CRS.conf:ro" \
   -v "$RULESET_DIR:/etc/modsecurity.d/harness-ruleset:ro" \
+  -v "$WAF_SETUP_TEMPLATE:$WAF_SETUP_TEMPLATE_TARGET:ro" \
   "$WAF_IMAGE" nginx -t 2>&1)"
 RC=$?
 set -e

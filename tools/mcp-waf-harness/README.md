@@ -36,7 +36,7 @@ Then:
 ```sh
 cd tools/mcp-waf-harness
 scripts/doctor.sh                       # runtime, VM, ports, python3
-scripts/run.sh                          # vanilla CRS (rules/crs-only), PL1
+scripts/run.sh                          # published CRS defaults (rules/crs-defaults), PL1
 open reports/latest/report.html
 ```
 
@@ -82,12 +82,17 @@ A **rule set** is a folder:
 | `after-crs.conf` | yes | Mounted as CRS `RESPONSE-999-…AFTER-CRS.conf`. `SecRuleRemoveById`, `SecRuleUpdateTargetById`. |
 | `waf.env` | no | Image settings that override `rules/defaults.env`: paranoia, methods, limits, `WAF_IMAGE`. |
 | `expect.json` | no | Override a case's intended outcome for this rule set. |
+| `setup.conf.template` | no | Replaces the image's ModSecurity include list. `engine-only` uses it to load the engine without CRS. |
 
-Two rule sets ship with the harness. `crs-only` is vanilla CRS, the baseline.
-`mcp-tuned` holds MCP-aware rules: it allows DELETE, requires JSON-RPC 2.0,
-rejects batches, validates the session and protocol-version headers,
-deny-lists tool names, blocks metadata-SSRF, and logs (does not block) prompt
-injection. Rules in your own rule sets go in IDs 10000–89999.
+The shipped rule sets are tiers, each answering one question:
+
+| Rule set | What it is | Question |
+|---|---|---|
+| `engine-only` | ModSecurity with the image's published config (from `modsecurity.conf-recommended`), **no CRS**. Run once; paranoia does not apply. | What does the engine do on its own? |
+| `crs-defaults` | The CRS image's **published defaults**, unchanged. `rules/defaults.env` sets nothing but the image tag. | What does CRS do, and not do, for MCP at each paranoia level? |
+| `mcp-tuned` | Early MCP-aware rules (allow DELETE, JSON-RPC 2.0 shape, no batches, session-id and protocol-version checks, tool block list, metadata-SSRF, prompt-injection logging). | Being reworked as a CRS plugin, driven by the discovery results. |
+
+Rules in your own rule sets go in IDs 10000–89999.
 
 ```sh
 scripts/new-ruleset.sh my-rules --from mcp-tuned   # copy a starting point to rules/my-rules/
@@ -95,7 +100,7 @@ $EDITOR rules/my-rules/before-crs.conf
 scripts/lint-rules.sh my-rules                     # nginx -t in the WAF image: file:line on error
 scripts/run.sh --ruleset my-rules                  # every request also goes direct (no WAF) as a baseline
 scripts/compare.sh reports/<run A> reports/<run B> [--fail-on-regression]
-scripts/matrix.sh --rulesets crs-only,mcp-tuned,my-rules --paranoia 1,2,3
+scripts/matrix.sh --rulesets engine-only,crs-defaults,my-rules --paranoia 1,2,3,4   # + catalog.md
 ```
 
 `--ruleset` also takes a path, so a rule set can live in another repo. Other
@@ -134,6 +139,32 @@ depend on the rule set, so a report answers "is this rule set right?":
 | `attack`: SQLi, XSS, traversal, command injection, SSRF to metadata, Log4Shell, a deny-listed tool, oversized/deep JSON… | block | blocked = TP, allowed = **FN** |
 | `protocol`: malformed MCP (non-JSON-RPC, v1, batch, bad session id, bad protocol version, wrong content type) | block | hardening score |
 
+Every case also records its **basis**: what the intended outcome rests on.
+The report splits pass/fail by basis, so a failure against the spec is not
+mixed up with a failure against my opinion:
+
+| Basis | Meaning |
+|---|---|
+| `mcp-spec` | Quotes a MUST/SHOULD from MCP specification 2025-11-25 (or its changelog) |
+| `published-default` | A published default setting: `modsecurity.conf-recommended` or CRS `crs-setup.conf` |
+| `crs-family` | An attack class CRS has rules for (942 SQLi, 941 XSS, 930 LFI, 932 RCE…) |
+| `realistic-traffic` | Content agents really send to tools (code, SQL for DB tools, shell for terminal tools, paths, Markdown, base64…) |
+| `harness` | My judgement; no standard behind it |
+
+Each report has a **False positives: deep-dive** section. It lists every rule
+that contributed to blocking a legitimate request, with its paranoia-level
+tag, score, rule file and line, operator, the variable it matched
+(`ARGS:json.params.arguments.<name>`) and the matched value. A
+**Sub-threshold matches** section lists rules that matched legitimate traffic
+without blocking it. Those are the false positives you get next if the
+threshold drops or other rules add to the same score.
+
+`matrix.sh` also writes `catalog.md`: one table of these hits across all
+runs, so you can see at which paranoia level each one starts. It also shows
+which rules caught each attack and protocol violation per run. "Exposed"
+counts misses where the MCP server *also* accepted the request (no WAF), as
+opposed to misses the server refused by itself.
+
 `either` cases (prompt injection, missing Accept) are reported but not
 scored. Pattern matching cannot judge them reliably, and the report says so.
 Every row shows the status, the response the WAF and backend gave, the
@@ -141,10 +172,11 @@ anomaly score, the matched rule IDs and the deny reason. `blocked_by` says
 whether ModSecurity blocked the request or nginx rejected it before
 ModSecurity saw it.
 
-**Outbound gap.** Most MCP results are sent as `text/event-stream`. That
-type is deliberately left out of `MODSEC_RESP_BODY_MIMETYPE`, because
-buffering a stream breaks it. So CRS response rules never see most tool
-output. The report counts these responses per server.
+**Outbound gap.** At the published default, `MODSEC_RESP_BODY_MIMETYPE` is
+`text/plain text/html text/xml`. MCP answers are `application/json` or
+`text/event-stream`, so CRS response rules see no JSON-RPC response (only plain-text or HTML error pages).
+Adding `text/event-stream` is not a fix: buffering a stream breaks it. The
+report counts these responses per server.
 
 ## What the shipped rule sets found
 
@@ -187,7 +219,7 @@ sets.
 compose.yaml            stack (project "mcpwaf"); no profiles/init, so nerdctl compose (Finch) works
 images/                 Node images for everything, filesystem, context7; certs/ for extra CAs
 rules/defaults.env      WAF env shared by every rule set
-rules/<name>/           rule sets (crs-only, mcp-tuned, _template)
+rules/<name>/           rule sets (engine-only, crs-defaults, mcp-tuned, _template)
 cases/*.json            corpus: legit, protocol, attack (placeholders filled per server)
 harness/servers.json    per-server endpoint, ports, a legit tool call, the probe tool
 harness/runner.py       stdlib-only Python 3.9+: MCP client, log correlation, scoring, reports, compare
