@@ -1,5 +1,5 @@
 {
-  "_comment": "Server profiles. 'probe' names the tool/argument the corpus injects payloads into; 'legit_tool' is a benign call expected to succeed at the backend.",
+  "_comment": "Server profiles. 'probe' names the tool/argument the corpus injects payloads into; 'legit_tool' is a benign call expected to succeed at the backend. 'eras' lists the MCP revisions the server speaks, measured on 2026-12-13: modern = 2026-07-28 (stateless, server/discover answers), legacy = 2025-11-25 (initialize handshake).",
   "everything": {
     "title": "Reference 'everything' server (modelcontextprotocol/servers)",
     "source": "https://github.com/modelcontextprotocol/servers/tree/main/src/everything",
@@ -23,7 +23,11 @@
       "argument": "message"
     },
     "legit_prompt": "simple_prompt",
-    "resource_uri": "test://static/resource/1"
+    "resource_uri": "test://static/resource/1",
+    "eras": [
+      "modern",
+      "legacy"
+    ]
   },
   "filesystem": {
     "title": "Reference 'filesystem' server via supergateway (stdio -> Streamable HTTP)",
@@ -46,7 +50,11 @@
     "probe": {
       "tool": "read_text_file",
       "argument": "path"
-    }
+    },
+    "eras": [
+      "modern",
+      "legacy"
+    ]
   },
   "playwright": {
     "title": "Microsoft Playwright MCP",
@@ -70,7 +78,10 @@
       "tool": "browser_navigate",
       "argument": "url"
     },
-    "denylisted_tool": "browser_evaluate"
+    "denylisted_tool": "browser_evaluate",
+    "eras": [
+      "legacy"
+    ]
   },
   "github": {
     "title": "GitHub MCP Server (official, http mode, read-only)",
@@ -97,7 +108,11 @@
       "argument": "query"
     },
     "placeholder_auth": "Bearer ghp_harnessPlaceholderToken000000000000000",
-    "notes": "HTTP mode takes the token from each request's Authorization header. Without GITHUB_PERSONAL_ACCESS_TOKEN the harness sends a placeholder: initialize and tools/list work, tools/call returns a GitHub 401 inside the JSON-RPC result."
+    "notes": "HTTP mode takes the token from each request's Authorization header. Without GITHUB_PERSONAL_ACCESS_TOKEN the harness sends a placeholder: initialize and tools/list work, tools/call returns a GitHub 401 inside the JSON-RPC result.",
+    "eras": [
+      "modern",
+      "legacy"
+    ]
   },
   "context7": {
     "title": "Upstash Context7 MCP (optional, needs CONTEXT7_API_KEY)",
@@ -122,6 +137,9 @@
     "probe": {
       "tool": "resolve-library-id",
       "argument": "libraryName"
-    }
+    },
+    "eras": [
+      "legacy"
+    ]
   }
 }

@@ -19,6 +19,7 @@ scripts/run.sh fills before the run. Per-rule-set intended outcomes come from
 from __future__ import annotations
 
 import argparse
+import base64
 import copy
 import glob
 import http.client
@@ -36,7 +37,9 @@ from typing import Any, Dict, List, Optional, Tuple
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
-PROTOCOL_VERSION = "2025-11-25"
+PROTOCOL_VERSION = "2025-11-25"   # legacy era: initialize handshake + Mcp-Session-Id
+MODERN_VERSION = "2026-07-28"     # current era: stateless, _meta on every request, Mcp-Method/Mcp-Name headers
+SENTINEL = re.compile(r"^=\?base64\?.*\?=$")
 TEST_ID_HEADER = "X-Harness-Test-Id"
 EXPECT_VALUES = ("allow", "block", "either")
 
@@ -94,6 +97,7 @@ def build_vars(server: Dict[str, Any], endpoint: str) -> Dict[str, Any]:
     probe = server.get("probe", {"tool": legit["name"], "argument": "message"})
     return {
         "ENDPOINT": endpoint,
+        "ENDPOINT_UPPER": endpoint.upper(),
         "LEGIT_TOOL_NAME": legit["name"],
         "LEGIT_TOOL_ARGS": legit.get("arguments", {}),
         "PROBE_TOOL": probe["tool"],
@@ -102,6 +106,9 @@ def build_vars(server: Dict[str, Any], endpoint: str) -> Dict[str, Any]:
         "FILLER_48K": ("harness filler text " * 2400)[:48 * 1024],
         "FILLER_200K": ("harness filler text " * 10240)[:200 * 1024],
         "DEEP_JSON_600": deep_json(600),
+        # Mcp-Name in the 2026-07-28 Base64 sentinel form, and with upper-case markers (invalid).
+        "LEGIT_TOOL_NAME_B64": "=?base64?%s?=" % base64.b64encode(legit["name"].encode()).decode(),
+        "LEGIT_TOOL_NAME_B64_UPPER": "=?BASE64?%s?=" % base64.b64encode(legit["name"].encode()).decode(),
     }
 
 
@@ -293,9 +300,61 @@ def load_cases(cases_dir: str) -> List[Dict[str, Any]]:
     return out
 
 
-def case_applies(case: Dict[str, Any], server_name: str) -> bool:
+def case_era(case: Dict[str, Any], server: Dict[str, Any]) -> Optional[str]:
+    """The protocol era a case runs in against this server, or None if the server does not speak it.
+    'auto' (the default) means the current revision where the server supports it, else legacy."""
+    eras = server.get("eras", ["legacy"])
+    want = case.get("era", "auto")
+    if want == "auto":
+        return "modern" if "modern" in eras else "legacy"
+    return want if want in eras else None
+
+
+def case_applies(case: Dict[str, Any], server_name: str, server: Optional[Dict[str, Any]] = None) -> bool:
     servers = case.get("servers", ["*"])
-    return "*" in servers or server_name in servers
+    if not ("*" in servers or server_name in servers):
+        return False
+    return server is None or case_era(case, server) is not None
+
+
+def mcp_header_value(v: str) -> str:
+    """Encode a value for Mcp-Name / Mcp-Param-* per 2026-07-28 'Value Encoding': Base64 sentinel unless
+    it is plain printable ASCII without leading/trailing whitespace and does not look like a sentinel."""
+    plain = all(0x20 < ord(c) < 0x7f or c == " " for c in v) and v == v.strip() and not SENTINEL.match(v)
+    if plain:
+        return v
+    import base64
+    return "=?base64?%s?=" % base64.b64encode(v.encode("utf-8")).decode("ascii")
+
+
+def modern_dress(body: Any, meta: bool) -> Any:
+    """Add the per-request _meta fields 2026-07-28 requires (protocolVersion, clientCapabilities) and the
+    optional clientInfo, unless the case opts out or already set them."""
+    if not (meta and isinstance(body, dict) and isinstance(body.get("method"), str)):
+        return body
+    params = body.setdefault("params", {})
+    if not isinstance(params, dict):
+        return body
+    m = params.setdefault("_meta", {})
+    if isinstance(m, dict):
+        m.setdefault("io.modelcontextprotocol/protocolVersion", MODERN_VERSION)
+        m.setdefault("io.modelcontextprotocol/clientCapabilities", {})
+        m.setdefault("io.modelcontextprotocol/clientInfo", {"name": "mcp-waf-harness", "version": "0.2.0"})
+    return body
+
+
+def mirror_headers(body: Any) -> Dict[str, str]:
+    """Mcp-Method and Mcp-Name as a conforming 2026-07-28 client derives them from the body."""
+    h: Dict[str, str] = {}
+    if not isinstance(body, dict) or not isinstance(body.get("method"), str):
+        return h
+    h["Mcp-Method"] = body["method"]
+    params = body.get("params") if isinstance(body.get("params"), dict) else {}
+    if body["method"] in ("tools/call", "prompts/get") and isinstance(params.get("name"), str):
+        h["Mcp-Name"] = mcp_header_value(params["name"])
+    elif body["method"] == "resources/read" and isinstance(params.get("uri"), str):
+        h["Mcp-Name"] = mcp_header_value(params["uri"])
+    return h
 
 
 # --------------------------------------------------------------------------- run config
@@ -386,15 +445,35 @@ def wait_ready(name: str, base: str, endpoint: str, host_header: Optional[str], 
     return False, last
 
 
+def encode_body(raw: bytes, encoding: Optional[str]) -> bytes:
+    if encoding == "gzip":
+        import gzip
+        return gzip.compress(raw)
+    if encoding == "deflate":
+        import zlib
+        return zlib.compress(raw)
+    return raw
+
+
 def run_case(session: McpSession, case: Dict[str, Any], vars_: Dict[str, Any], server_name: str,
-             target: str, expected: str) -> Dict[str, Any]:
+             target: str, expected: str, era: str = "legacy") -> Dict[str, Any]:
     req = render(case.get("request", {}), vars_)
     flow = case.get("flow", "default")
     method = req.get("method", "POST")
     path = req.get("path", vars_["ENDPOINT"])
     test_id = "%s-%s-%s-%s" % (server_name, target, case["id"], uuid.uuid4().hex[:8])
+    if "body" in req and era == "modern":
+        req["body"] = modern_dress(req["body"], case.get("meta", True))
 
-    if flow == "init":
+    if era == "modern":
+        # 2026-07-28: no sessions, no handshake. Every POST carries MCP-Protocol-Version and the
+        # mirrored Mcp-Method / Mcp-Name headers (derived from the body, or from 'mirror' for raw bodies).
+        headers = session.default_headers(with_session=False)
+        headers["MCP-Protocol-Version"] = MODERN_VERSION
+        if case.get("mirror_headers", True) and method == "POST":
+            src = req.get("mirror") if "mirror" in req else req.get("body")
+            headers.update(mirror_headers(modern_dress(copy.deepcopy(src), True) if src is not None else None))
+    elif flow == "init":
         session.session_id = None
         session.initialized = False
         headers = session.default_headers(with_session=False)
@@ -413,16 +492,23 @@ def run_case(session: McpSession, case: Dict[str, Any], vars_: Dict[str, Any], s
     headers[TEST_ID_HEADER] = test_id
 
     body: Optional[bytes] = None
-    if "raw_body" in req:
-        body = str(req["raw_body"]).encode("utf-8")
+    if "raw_body_b64" in req:
+        import base64
+        body = base64.b64decode(req["raw_body_b64"])
+    elif "raw_body" in req:
+        body = str(req["raw_body"]).encode(req.get("raw_body_charset", "utf-8"))
     elif "body" in req:
         body = json.dumps(req["body"], ensure_ascii=False).encode("utf-8")
+    if body is not None and req.get("body_encoding"):
+        body = encode_body(body, req["body_encoding"])
+        if ci_get(headers, "content-encoding") is None:
+            headers["Content-Encoding"] = req["body_encoding"]
     if body is None:
         headers.pop("Content-Type", None)
 
     res = session.send(method, path, headers, body)
     reinit = False
-    if res.status == 404 and flow == "default" and session.session_id:
+    if res.status == 404 and flow == "default" and era == "legacy" and session.session_id:
         # Server dropped the session: spec says re-initialize. Retry once.
         session.initialized = False
         session.ensure_initialized("%s-%s" % (server_name, target))
@@ -450,6 +536,12 @@ def run_case(session: McpSession, case: Dict[str, Any], vars_: Dict[str, Any], s
         "notes": case.get("notes"),
         "crs_family": case.get("crs_family"),
         "basis": case.get("basis"),
+        "concern": case.get("concern"),
+        "era": era,
+        "oracle": case.get("oracle"),
+        # The oracle is a marker that only appears in the response if the server parsed and used the
+        # payload-bearing value, so it separates "server rejected it" from "server acted on it".
+        "oracle_hit": (case["oracle"] in res.body.decode("utf-8", "replace")) if case.get("oracle") else None,
         "expected": expected,
         "request": {
             "method": method,
@@ -512,7 +604,7 @@ def phase_requests(args: argparse.Namespace) -> int:
                 if not ok:
                     log("%s/%s: NOT READY (%s); recording skips" % (name, target, why))
                     for case in cases:
-                        if case_applies(case, name):
+                        if case_applies(case, name, srv):
                             fh.write(json.dumps({"test_id": None, "server": name, "target": target,
                                                  "case_id": case["id"], "category": case.get("category"),
                                                  "title": case.get("title"), "expected": expected_for(case, overrides),
@@ -525,9 +617,10 @@ def phase_requests(args: argparse.Namespace) -> int:
                 vars_["SERVER_HOST"] = host_header or bases[target].split("://", 1)[-1].rstrip("/")
                 n = 0
                 for case in cases:
-                    if not case_applies(case, name):
+                    if not case_applies(case, name, srv):
                         continue
-                    rec = run_case(sess, case, vars_, name, target, expected_for(case, overrides))
+                    era = case_era(case, srv) or "legacy"
+                    rec = run_case(sess, case, vars_, name, target, expected_for(case, overrides), era)
                     fh.write(json.dumps(rec, ensure_ascii=False) + "\n")
                     n += 1
                     log("%s/%s %-28s -> %s %s" % (name, target, case["id"], rec["response"]["status"], rec["response"]["error"] or ""))
@@ -644,6 +737,26 @@ def would_deny(audit: Optional[Dict[str, Any]]) -> List[str]:
     return hits
 
 
+def default_concern(r: Dict[str, Any]) -> str:
+    cat = r.get("category")
+    if cat == "legit":
+        return "legit-traffic"
+    if cat == "attack":
+        return "crs-" + r["crs_family"] if r.get("crs_family") else "attack"
+    return "mcp-spec-%s" % ("2025-11-25" if r.get("era", "legacy") == "legacy" else MODERN_VERSION)
+
+
+def is_exposed(row: Dict[str, Any]) -> bool:
+    """A request the WAF should have stopped that got through AND that the server acted on. With an
+    oracle, 'acted on' means the marker came back through the WAF; without one, the backend answered < 400."""
+    if row.get("expected") != "block" or row.get("outcome") != "allowed":
+        return False
+    if row.get("oracle"):
+        return bool(row.get("waf_oracle_hit"))
+    ds = row.get("direct_status")
+    return isinstance(ds, int) and ds < 400
+
+
 def decide(rec: Dict[str, Any], audit: Optional[Dict[str, Any]], denial: Optional[Dict[str, Any]],
            engine: str) -> Dict[str, Any]:
     status = rec["response"]["status"]
@@ -722,6 +835,9 @@ def phase_report(args: argparse.Namespace) -> int:
             row = {
                 "case_id": r["case_id"], "category": r["category"], "title": r["title"], "notes": r.get("notes"),
                 "crs_family": r.get("crs_family"), "basis": r.get("basis"),
+                "concern": r.get("concern") or default_concern(r), "era": r.get("era", "legacy"),
+                "oracle": r.get("oracle"), "waf_oracle_hit": r.get("oracle_hit"),
+                "direct_oracle_hit": d.get("oracle_hit") if d and not d.get("skipped") else None,
                 "expected": verdict["expected"], "outcome": verdict["outcome"], "as_expected": verdict["as_expected"],
                 "verdict": verdict["verdict"], "blocked_by": verdict["blocked_by"],
                 "classification": verdict["classification"], "reason": verdict["reason"],
@@ -737,6 +853,7 @@ def phase_report(args: argparse.Namespace) -> int:
                 "test_id": r["test_id"], "reinit": r.get("reinit", False),
                 "response_preview": r["response"]["body_preview"][:300],
             }
+            row["exposed"] = is_exposed(row)
             rows.append(row)
         counts = {k: 0 for k in ("TP", "FP", "TN", "FN", "pass", "fail", "n/a", "error", "skipped")}
         for row in rows:
@@ -912,6 +1029,21 @@ def render_markdown(report: Dict[str, Any], brief: bool = False) -> str:
               "| Basis | Pass | Fail | Not scored |", "|---|---:|---:|---:|"]
         for k in sorted(bb):
             L.append("| %s | %d | %d | %d |" % (k, bb[k]["pass"], bb[k]["fail"], bb[k]["n/a"]))
+        L.append("")
+    bc: Dict[str, Dict[str, int]] = {}
+    for sv in report["servers"].values():
+        for r in sv["rows"]:
+            e = bc.setdefault(r.get("concern") or default_concern(r), {"pass": 0, "fail": 0, "n/a": 0, "exposed": 0})
+            if r["verdict"] in e:
+                e[r["verdict"]] += 1
+            if r.get("exposed"):
+                e["exposed"] += 1
+    if bc:
+        L += ["Results by concern. *Exposed* = should have been stopped, got through the WAF, and the server "
+              "acted on it (oracle marker returned, or status below 400 where a case has no oracle):", "",
+              "| Concern | Pass | Fail | Not scored | Exposed |", "|---|---:|---:|---:|---:|"]
+        for k in sorted(bc):
+            L.append("| %s | %d | %d | %d | %d |" % (k, bc[k]["pass"], bc[k]["fail"], bc[k]["n/a"], bc[k]["exposed"]))
         L.append("")
     sse_total = sum(sv.get("response_inspection", {}).get("sse_uninspected", 0) for sv in report["servers"].values())
     if sse_total:
@@ -1177,19 +1309,20 @@ def build_catalog(run_dirs: List[str]) -> Dict[str, Any]:
                     continue
                 c = cases.setdefault(r["case_id"], {"case_id": r["case_id"], "category": r["category"],
                                                      "expected": r.get("expected"), "crs_family": r.get("crs_family"),
+                                                     "concern": r.get("concern") or default_concern(r),
                                                      "basis": r.get("basis"), "runs": {}})
                 cr = c["runs"].setdefault(label, {"blocked": 0, "servers": 0, "rules": [], "exposed": 0})
                 cr["servers"] += 1
-                ds = r.get("direct_status")
-                if r.get("outcome") == "allowed" and isinstance(ds, int) and ds < 400:
-                    cr["exposed"] += 1  # WAF let it through and the backend accepted it too
+                if r.get("exposed") if "exposed" in r else is_exposed(r):
+                    cr["exposed"] += 1  # WAF let it through and the server acted on it
                 if r.get("outcome") in ("blocked", "would-block"):
                     cr["blocked"] += 1
                     for x in r.get("rule_ids", []):
                         if x not in CRS_SCORING_IDS and x not in cr["rules"]:
                             cr["rules"].append(x)
     entries = sorted(legit.values(), key=lambda e: (e["kind"], e["case_id"], e["rule"]["id"]))
-    return {"runs": runs, "legit_hits": entries, "cases": sorted(cases.values(), key=lambda c: (c["category"], c["case_id"]))}
+    return {"runs": runs, "legit_hits": entries,
+            "cases": sorted(cases.values(), key=lambda c: (c.get("concern") or "", c["category"], c["case_id"]))}
 
 
 def render_catalog_md(cat: Dict[str, Any]) -> str:
@@ -1197,8 +1330,9 @@ def render_catalog_md(cat: Dict[str, Any]) -> str:
     L = ["# Discovery catalog", "",
          "One column per run. Legitimate-traffic tables show which servers the rule hit in that run "
          "(`-` = no hit). Attack and protocol tables show blocked/servers and the rules that blocked; "
-         "\"exposed N\" counts servers where the WAF let the request through **and** the MCP server accepted it "
-         "(status below 400 without the WAF). A miss that is not exposed was still refused by the server itself.", "",
+         "\"exposed N\" counts servers where the WAF let the request through **and** the MCP server acted on it "
+         "(the case's oracle marker came back, or, for cases without an oracle, the server answered below 400 "
+         "without the WAF). A miss that is not exposed was still refused by the server itself.", "",
          "## Runs", "", "| Run | Rule set | PL | Engine | Pass | Fail | TP | FN | FP | TN |", "|---|---|---:|---|---:|---:|---:|---:|---:|---:|"]
     for r in cat["runs"]:
         s = r["summary"]
@@ -1224,16 +1358,22 @@ def render_catalog_md(cat: Dict[str, Any]) -> str:
                 _cell(", ".join(v.replace("ARGS:json.params.arguments.", "args.") for v in e["variables"])),
                 _cell((m.get("value") or m.get("data") or "")[:80]), " | ".join(cells)))
         L.append("")
-    for catname, title in (("attack", "Attacks: blocked / servers, and blocking rules"), ("protocol", "Protocol violations: blocked / servers, and blocking rules")):
-        rows = [c for c in cat["cases"] if c["category"] == catname]
-        L += ["## " + title, "", "| Case | Intended | CRS family | " + " | ".join(labels) + " |", "|---|---|---|" + "---|" * len(labels)]
+    concerns: List[str] = []
+    for c in cat["cases"]:
+        if c.get("concern") not in concerns:
+            concerns.append(c.get("concern"))
+    L += ["## Requests that should be stopped, by concern", "",
+          "Cell: blocked/servers, (exposed N), blocking rules. Exposed = got through the WAF and the server acted on it.", ""]
+    for con in concerns:
+        rows = [c for c in cat["cases"] if c.get("concern") == con]
+        L += ["### " + _o(con), "", "| Case | Intended | " + " | ".join(labels) + " |", "|---|---|" + "---|" * len(labels)]
         for c in rows:
             cells = []
             for lb in labels:
                 cr = c["runs"].get(lb)
                 cells.append("-" if not cr else "%d/%d%s %s" % (cr["blocked"], cr["servers"],
                              (" (exposed %d)" % cr["exposed"]) if cr.get("exposed") else "", ",".join(cr["rules"][:6])))
-            L.append("| `%s` | %s | %s | %s |" % (c["case_id"], c["expected"], _o(c.get("crs_family")), " | ".join(_cell(x) for x in cells)))
+            L.append("| `%s` | %s | %s |" % (c["case_id"], c["expected"], " | ".join(_cell(x) for x in cells)))
         L.append("")
     return "\n".join(L)
 

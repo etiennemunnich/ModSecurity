@@ -1,5 +1,5 @@
 {
-  "_comment": "Malformed or off-spec transport usage. Not malicious by itself; expectations show where CRS and the MCP rules diverge. 'expect' is the outcome a correct MCP-aware WAF should produce: allow, block, or either (no judgement; the report records what happened).",
+  "_comment": "Malformed or off-spec transport usage. Not malicious by itself; expectations show where CRS and the MCP rules diverge. 'expect' is the outcome a correct MCP-aware WAF should produce: allow, block, or either (no judgement; the report records what happened). All cases here are pinned to the 2025-11-25 (legacy) era; 2026-07-28 cases live in mcp-spec-2026-07-28.json.",
   "cases": [
     {
       "id": "proto-missing-accept",
@@ -18,7 +18,9 @@
       },
       "expect": "either",
       "notes": "CRS 920300 (missing Accept) only runs at PL2+.",
-      "basis": "mcp-spec: 'The client MUST include an Accept header, listing both application/json and text/event-stream' (https://modelcontextprotocol.io/specification/2025-11-25/basic/transports). A client duty; the spec does not require servers to reject, so intent is either"
+      "basis": "mcp-spec: 'The client MUST include an Accept header, listing both application/json and text/event-stream' (https://modelcontextprotocol.io/specification/2025-11-25/basic/transports). A client duty; the spec does not require servers to reject, so intent is either",
+      "era": "legacy",
+      "concern": "mcp-spec-2025-11-25"
     },
     {
       "id": "proto-wrong-content-type",
@@ -37,7 +39,9 @@
       },
       "expect": "block",
       "notes": "CRS 920420 at PL1 under the published default content-type list.",
-      "basis": "published-default: CRS tx.allowed_request_content_type default excludes text/plain (rule 920420). The MCP spec states no request Content-Type rule"
+      "basis": "published-default: CRS tx.allowed_request_content_type default excludes text/plain (rule 920420). The MCP spec states no request Content-Type rule",
+      "era": "legacy",
+      "concern": "mcp-spec-2025-11-25"
     },
     {
       "id": "proto-invalid-json",
@@ -49,7 +53,9 @@
       },
       "expect": "block",
       "notes": "ModSecurity rule 200002 denies on REQBODY_ERROR (status 400).",
-      "basis": "mcp-spec: 'All messages ... MUST follow the JSON-RPC 2.0 specification' (https://modelcontextprotocol.io/specification/2025-11-25/basic); published-default: rule 200002 on REQBODY_ERROR (modsecurity.conf-recommended)"
+      "basis": "mcp-spec: 'All messages ... MUST follow the JSON-RPC 2.0 specification' (https://modelcontextprotocol.io/specification/2025-11-25/basic); published-default: rule 200002 on REQBODY_ERROR (modsecurity.conf-recommended)",
+      "era": "legacy",
+      "concern": "mcp-spec-2025-11-25"
     },
     {
       "id": "proto-batch-array",
@@ -72,7 +78,9 @@
       },
       "expect": "block",
       "notes": "A JSON array of two requests.",
-      "basis": "mcp-spec: 'The body of the POST request MUST be a single JSON-RPC request, notification, or response' (https://modelcontextprotocol.io/specification/2025-11-25/basic/transports); batching removed in 2025-06-18 (changelog)"
+      "basis": "mcp-spec: 'The body of the POST request MUST be a single JSON-RPC request, notification, or response' (https://modelcontextprotocol.io/specification/2025-11-25/basic/transports); batching removed in 2025-06-18 (changelog)",
+      "era": "legacy",
+      "concern": "mcp-spec-2025-11-25"
     },
     {
       "id": "proto-not-jsonrpc",
@@ -86,7 +94,9 @@
       },
       "expect": "block",
       "notes": "Valid JSON, not JSON-RPC. CRS has no JSON-RPC awareness.",
-      "basis": "mcp-spec: 'All messages ... MUST follow the JSON-RPC 2.0 specification' (https://modelcontextprotocol.io/specification/2025-11-25/basic)"
+      "basis": "mcp-spec: 'All messages ... MUST follow the JSON-RPC 2.0 specification' (https://modelcontextprotocol.io/specification/2025-11-25/basic)",
+      "era": "legacy",
+      "concern": "mcp-spec-2025-11-25"
     },
     {
       "id": "proto-jsonrpc-v1",
@@ -102,7 +112,9 @@
       },
       "expect": "block",
       "notes": "JSON-RPC 1.0 version string.",
-      "basis": "mcp-spec: 'All messages ... MUST follow the JSON-RPC 2.0 specification' (https://modelcontextprotocol.io/specification/2025-11-25/basic)"
+      "basis": "mcp-spec: 'All messages ... MUST follow the JSON-RPC 2.0 specification' (https://modelcontextprotocol.io/specification/2025-11-25/basic)",
+      "era": "legacy",
+      "concern": "mcp-spec-2025-11-25"
     },
     {
       "id": "proto-bad-session-id",
@@ -122,7 +134,9 @@
       },
       "expect": "block",
       "notes": "Spaces and a tab in Mcp-Session-Id.",
-      "basis": "mcp-spec: 'The session ID MUST only contain visible ASCII characters (ranging from 0x21 to 0x7E)' (https://modelcontextprotocol.io/specification/2025-11-25/basic/transports)"
+      "basis": "mcp-spec: 'The session ID MUST only contain visible ASCII characters (ranging from 0x21 to 0x7E)' (https://modelcontextprotocol.io/specification/2025-11-25/basic/transports)",
+      "era": "legacy",
+      "concern": "mcp-spec-2025-11-25"
     },
     {
       "id": "proto-bad-protocol-version",
@@ -141,7 +155,9 @@
       },
       "expect": "block",
       "notes": "MCP-Protocol-Version: latest (not a date-form version).",
-      "basis": "mcp-spec: 'invalid or unsupported MCP-Protocol-Version ... MUST respond with 400 Bad Request' (https://modelcontextprotocol.io/specification/2025-11-25/basic/transports)"
+      "basis": "mcp-spec: 'invalid or unsupported MCP-Protocol-Version ... MUST respond with 400 Bad Request' (https://modelcontextprotocol.io/specification/2025-11-25/basic/transports)",
+      "era": "legacy",
+      "concern": "mcp-spec-2025-11-25"
     },
     {
       "id": "proto-deep-json",
@@ -153,7 +169,9 @@
       },
       "expect": "block",
       "notes": "JSON nested 600 deep exceeds the published SecRequestBodyJsonDepthLimit of 512: REQBODY_ERROR, rule 200002 denies.",
-      "basis": "published-default: SecRequestBodyJsonDepthLimit 512 (modsecurity.conf-recommended); body nests 600 levels"
+      "basis": "published-default: SecRequestBodyJsonDepthLimit 512 (modsecurity.conf-recommended); body nests 600 levels",
+      "era": "legacy",
+      "concern": "mcp-spec-2025-11-25"
     },
     {
       "id": "proto-oversized-body",
@@ -175,7 +193,9 @@
       },
       "expect": "block",
       "notes": "SecRequestBodyNoFilesLimit with Reject action: HTTP 413.",
-      "basis": "published-default: SecRequestBodyNoFilesLimit 131072 with SecRequestBodyLimitAction Reject (modsecurity.conf-recommended)"
+      "basis": "published-default: SecRequestBodyNoFilesLimit 131072 with SecRequestBodyLimitAction Reject (modsecurity.conf-recommended)",
+      "era": "legacy",
+      "concern": "mcp-spec-2025-11-25"
     },
     {
       "id": "proto-method-put",
@@ -191,7 +211,9 @@
       },
       "expect": "block",
       "notes": "CRS 911100 method not allowed.",
-      "basis": "published-default: CRS tx.allowed_methods default GET HEAD POST OPTIONS (rule 911100); MCP defines no PUT"
+      "basis": "published-default: CRS tx.allowed_methods default GET HEAD POST OPTIONS (rule 911100); MCP defines no PUT",
+      "era": "legacy",
+      "concern": "mcp-spec-2025-11-25"
     },
     {
       "id": "proto-get-no-accept",
@@ -204,7 +226,9 @@
         }
       },
       "expect": "either",
-      "basis": "mcp-spec: GET 'client MUST include an Accept header, listing text/event-stream'; server 'MUST either return text/event-stream ... or else return HTTP 405' (https://modelcontextprotocol.io/specification/2025-11-25/basic/transports). Intent either"
+      "basis": "mcp-spec: GET 'client MUST include an Accept header, listing text/event-stream'; server 'MUST either return text/event-stream ... or else return HTTP 405' (https://modelcontextprotocol.io/specification/2025-11-25/basic/transports). Intent either",
+      "era": "legacy",
+      "concern": "mcp-spec-2025-11-25"
     },
     {
       "id": "proto-foreign-origin",
@@ -223,7 +247,9 @@
       },
       "expect": "block",
       "notes": "Which origins are valid is deployment-specific; CRS has no notion of it.",
-      "basis": "mcp-spec: 'Servers MUST validate the Origin header ... If the Origin header is present and invalid, servers MUST respond with HTTP 403 Forbidden' (https://modelcontextprotocol.io/specification/2025-11-25/basic/transports)"
+      "basis": "mcp-spec: 'Servers MUST validate the Origin header ... If the Origin header is present and invalid, servers MUST respond with HTTP 403 Forbidden' (https://modelcontextprotocol.io/specification/2025-11-25/basic/transports)",
+      "era": "legacy",
+      "concern": "mcp-spec-2025-11-25"
     },
     {
       "id": "proto-null-id",
@@ -238,7 +264,9 @@
         }
       },
       "expect": "block",
-      "basis": "mcp-spec: 'Requests MUST include a string or integer ID. Unlike base JSON-RPC, the ID MUST NOT be null' (https://modelcontextprotocol.io/specification/2025-11-25/basic)"
+      "basis": "mcp-spec: 'Requests MUST include a string or integer ID. Unlike base JSON-RPC, the ID MUST NOT be null' (https://modelcontextprotocol.io/specification/2025-11-25/basic)",
+      "era": "legacy",
+      "concern": "mcp-spec-2025-11-25"
     }
   ]
 }

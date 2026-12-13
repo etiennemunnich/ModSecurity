@@ -1,3 +1,6 @@
 .state/
 reports/
 .env
+__pycache__/
+*.pyc
+images/certs/sandbox-proxy-ca.crt

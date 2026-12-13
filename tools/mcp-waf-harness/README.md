@@ -145,7 +145,7 @@ mixed up with a failure against my opinion:
 
 | Basis | Meaning |
 |---|---|
-| `mcp-spec` | Quotes a MUST/SHOULD from MCP specification 2025-11-25 (or its changelog) |
+| `mcp-spec` | Quotes a MUST/SHOULD from the MCP specification: 2026-07-28 (current) or 2025-11-25 (legacy), with the page URL |
 | `published-default` | A published default setting: `modsecurity.conf-recommended` or CRS `crs-setup.conf` |
 | `crs-family` | An attack class CRS has rules for (942 SQLi, 941 XSS, 930 LFI, 932 RCE…) |
 | `realistic-traffic` | Content agents really send to tools (code, SQL for DB tools, shell for terminal tools, paths, Markdown, base64…) |
@@ -164,6 +164,31 @@ runs, so you can see at which paranoia level each one starts. It also shows
 which rules caught each attack and protocol violation per run. "Exposed"
 counts misses where the MCP server *also* accepted the request (no WAF), as
 opposed to misses the server refused by itself.
+
+Every case also has a **concern**, and the report has a *Results by concern*
+table. The case files follow the concerns:
+
+| File | Concern(s) | What it asks |
+|---|---|---|
+| `cases/mcp-spec-2026-07-28.json` | `mcp-spec-2026-07-28`, `mcp-spec-origin`, `mcp-spec-authorization` | Every wire-observable MUST/SHOULD of the current MCP revision: `MCP-Protocol-Version`, the mirrored `Mcp-Method`/`Mcp-Name` headers and their Base64 form, `_meta`, id types, single-message bodies, `Origin`, tokens in the query string |
+| `cases/protocol.json` | `mcp-spec-2025-11-25` | The same questions for the legacy revision (sessions, `initialize`) |
+| `cases/parser-differential.json` | `parser-differential` | One payload, delivered so ModSecurity and the server may parse the body differently: Content-Type variants, gzip/deflate, `\u` escapes, duplicate keys, flattened-name collisions, BOM, comments, trailing data, the argument/size/depth limits, endpoint aliases |
+| `cases/crs-families.json`, `cases/attack.json` | `crs-930` … `crs-944` | CRS attack families inside a tool argument |
+| `cases/legit.json` | `legit-traffic` | Traffic that must pass |
+
+**Eras.** `harness/servers.json` lists the MCP revisions each server speaks
+(`eras`). A case with no `era` runs in the newest one: stateless 2026-07-28
+requests with `_meta` and the mirrored headers where the server answers
+`server/discover`, otherwise the 2025-11-25 handshake. Cases for methods that
+2026-07-28 removed (`initialize`, `ping`, `logging/setLevel`, session DELETE)
+are pinned to `legacy`.
+
+**Oracle.** Payload cases carry a marker (`zqx41`) in the payload and an
+`oracle` field. The marker comes back only if the server actually parsed and
+used that value, which tells "the server refused it" apart from "the server
+acted on it". *Exposed* in the report means: should have been stopped, got
+through the WAF, and the oracle came back (or, for cases without an oracle,
+the server answered below 400).
 
 `either` cases (prompt injection, missing Accept) are reported but not
 scored. Pattern matching cannot judge them reliably, and the report says so.
@@ -223,8 +248,9 @@ compose.yaml            stack (project "mcpwaf"); no profiles/init, so nerdctl c
 images/                 Node images for everything, filesystem, context7; certs/ for extra CAs
 rules/defaults.env      WAF env shared by every rule set
 rules/<name>/           rule sets (engine-only, crs-defaults, mcp-tuned, _template)
-cases/*.json            corpus: legit, protocol, attack (placeholders filled per server)
-harness/servers.json    per-server endpoint, ports, a legit tool call, the probe tool
+cases/*.json            corpus by concern: legit, mcp-spec-2026-07-28, protocol (2025-11-25),
+                        parser-differential, crs-families, attack (placeholders filled per server)
+harness/servers.json    per-server endpoint, ports, MCP eras spoken, a legit tool call, the probe tool
 harness/runner.py       stdlib-only Python 3.9+: MCP client, log correlation, scoring, reports, compare
 harness/dev/mock_waf.py fake WAF for scripts/selftest.sh (no containers; checks the harness itself)
 scripts/                run, up, down, logs, lint-rules, new-ruleset, compare, matrix, doctor, selftest

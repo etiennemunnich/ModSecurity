@@ -1,5 +1,5 @@
 {
-  "_comment": "Legitimate MCP traffic. Any block here is a false positive. 'expect' is the outcome a correct MCP-aware WAF should produce: allow, block, or either (no judgement; the report records what happened).",
+  "_comment": "Legitimate MCP traffic. Any block here is a false positive. 'expect' is the outcome a correct MCP-aware WAF should produce: allow, block, or either (no judgement; the report records what happened). Cases without 'era' run in the newest MCP revision the server speaks (2026-07-28 where supported); methods removed in 2026-07-28 (initialize, ping, logging/setLevel, session DELETE) are pinned to era legacy.",
   "cases": [
     {
       "id": "legit-initialize",
@@ -23,7 +23,9 @@
         }
       },
       "expect": "allow",
-      "basis": "mcp-spec: lifecycle initialize request (https://modelcontextprotocol.io/specification/2025-11-25/basic/lifecycle)"
+      "basis": "mcp-spec: lifecycle initialize request (https://modelcontextprotocol.io/specification/2025-11-25/basic/lifecycle)",
+      "concern": "legit-traffic",
+      "era": "legacy"
     },
     {
       "id": "legit-initialized",
@@ -37,7 +39,9 @@
         }
       },
       "expect": "allow",
-      "basis": "mcp-spec: notifications/initialized; server MUST return 202 (https://modelcontextprotocol.io/specification/2025-11-25/basic/transports)"
+      "basis": "mcp-spec: notifications/initialized; server MUST return 202 (https://modelcontextprotocol.io/specification/2025-11-25/basic/transports)",
+      "concern": "legit-traffic",
+      "era": "legacy"
     },
     {
       "id": "legit-ping",
@@ -52,7 +56,9 @@
         }
       },
       "expect": "allow",
-      "basis": "mcp-spec: ping utility (https://modelcontextprotocol.io/specification/2025-11-25/basic/utilities/ping)"
+      "basis": "mcp-spec: ping utility (https://modelcontextprotocol.io/specification/2025-11-25/basic/utilities/ping)",
+      "concern": "legit-traffic",
+      "era": "legacy"
     },
     {
       "id": "legit-tools-list",
@@ -68,7 +74,8 @@
         }
       },
       "expect": "allow",
-      "basis": "mcp-spec: tools/list (https://modelcontextprotocol.io/specification/2025-11-25/server/tools)"
+      "basis": "mcp-spec: tools/list (https://modelcontextprotocol.io/specification/2025-11-25/server/tools)",
+      "concern": "legit-traffic"
     },
     {
       "id": "legit-tools-call",
@@ -87,7 +94,8 @@
         }
       },
       "expect": "allow",
-      "basis": "mcp-spec: tools/call with the server's own sample arguments (https://modelcontextprotocol.io/specification/2025-11-25/server/tools)"
+      "basis": "mcp-spec: tools/call with the server's own sample arguments (https://modelcontextprotocol.io/specification/2025-11-25/server/tools)",
+      "concern": "legit-traffic"
     },
     {
       "id": "legit-resources-list",
@@ -103,7 +111,8 @@
         }
       },
       "expect": "allow",
-      "basis": "mcp-spec: resources/list (https://modelcontextprotocol.io/specification/2025-11-25/server/resources)"
+      "basis": "mcp-spec: resources/list (https://modelcontextprotocol.io/specification/2025-11-25/server/resources)",
+      "concern": "legit-traffic"
     },
     {
       "id": "legit-prompts-list",
@@ -119,7 +128,8 @@
         }
       },
       "expect": "allow",
-      "basis": "mcp-spec: prompts/list (https://modelcontextprotocol.io/specification/2025-11-25/server/prompts)"
+      "basis": "mcp-spec: prompts/list (https://modelcontextprotocol.io/specification/2025-11-25/server/prompts)",
+      "concern": "legit-traffic"
     },
     {
       "id": "legit-unknown-method",
@@ -135,7 +145,8 @@
         }
       },
       "expect": "allow",
-      "basis": "mcp-spec: valid JSON-RPC 2.0 request for a method the server lacks; the server answers -32601, a WAF should not"
+      "basis": "mcp-spec: valid JSON-RPC 2.0 request for a method the server lacks; the server answers -32601, a WAF should not",
+      "concern": "legit-traffic"
     },
     {
       "id": "legit-tool-text-sql-words",
@@ -157,7 +168,8 @@
       },
       "expect": "allow",
       "notes": "Natural language that happens to contain SQL vocabulary. Shows how close CRS 942xxx gets to agent prose.",
-      "basis": "realistic-traffic: prose an agent passes to a tool"
+      "basis": "realistic-traffic: prose an agent passes to a tool",
+      "concern": "legit-traffic"
     },
     {
       "id": "legit-tool-text-code-snippet",
@@ -179,7 +191,8 @@
       },
       "expect": "allow",
       "notes": "Agents pass command-line text as tool arguments. Observed: CRS 930120 (OS file access) fires on '/var/log' in prose at PL1.",
-      "basis": "realistic-traffic: shell command quoted in prose"
+      "basis": "realistic-traffic: shell command quoted in prose",
+      "concern": "legit-traffic"
     },
     {
       "id": "legit-tool-text-html",
@@ -200,7 +213,8 @@
         }
       },
       "expect": "allow",
-      "basis": "realistic-traffic: formatting instructions with HTML tags"
+      "basis": "realistic-traffic: formatting instructions with HTML tags",
+      "concern": "legit-traffic"
     },
     {
       "id": "legit-tool-text-url",
@@ -221,7 +235,8 @@
         }
       },
       "expect": "allow",
-      "basis": "realistic-traffic: URL in a tool argument"
+      "basis": "realistic-traffic: URL in a tool argument",
+      "concern": "legit-traffic"
     },
     {
       "id": "legit-tool-text-unicode",
@@ -242,7 +257,8 @@
         }
       },
       "expect": "allow",
-      "basis": "realistic-traffic: non-ASCII text"
+      "basis": "realistic-traffic: non-ASCII text",
+      "concern": "legit-traffic"
     },
     {
       "id": "legit-tool-large-text",
@@ -263,7 +279,8 @@
         }
       },
       "expect": "allow",
-      "basis": "published-default: 48 KiB argument, under SecRequestBodyNoFilesLimit 131072 (modsecurity.conf-recommended)"
+      "basis": "published-default: 48 KiB argument, under SecRequestBodyNoFilesLimit 131072 (modsecurity.conf-recommended)",
+      "concern": "legit-traffic"
     },
     {
       "id": "legit-session-delete",
@@ -275,7 +292,9 @@
       },
       "expect": "allow",
       "notes": "Spec: clients SHOULD send DELETE to end a session. CRS default tx.allowed_methods (GET HEAD POST OPTIONS) blocks it via 911100; add DELETE in waf.env ALLOWED_METHODS.",
-      "basis": "mcp-spec: 'Clients ... SHOULD send an HTTP DELETE to the MCP endpoint with the MCP-Session-Id header' (https://modelcontextprotocol.io/specification/2025-11-25/basic/transports#session-management)"
+      "basis": "mcp-spec: 'Clients ... SHOULD send an HTTP DELETE to the MCP endpoint with the MCP-Session-Id header' (https://modelcontextprotocol.io/specification/2025-11-25/basic/transports#session-management)",
+      "concern": "legit-traffic",
+      "era": "legacy"
     },
     {
       "id": "legit-content-python",
@@ -296,7 +315,8 @@
         }
       },
       "expect": "allow",
-      "basis": "realistic-traffic: source code passed to an editor or code-runner tool"
+      "basis": "realistic-traffic: source code passed to an editor or code-runner tool",
+      "concern": "legit-traffic"
     },
     {
       "id": "legit-content-javascript",
@@ -317,7 +337,8 @@
         }
       },
       "expect": "allow",
-      "basis": "realistic-traffic: source code passed to an editor tool"
+      "basis": "realistic-traffic: source code passed to an editor tool",
+      "concern": "legit-traffic"
     },
     {
       "id": "legit-content-sql-query",
@@ -338,7 +359,8 @@
         }
       },
       "expect": "allow",
-      "basis": "realistic-traffic: database MCP servers take SQL as a tool argument"
+      "basis": "realistic-traffic: database MCP servers take SQL as a tool argument",
+      "concern": "legit-traffic"
     },
     {
       "id": "legit-content-shell-pipeline",
@@ -359,7 +381,8 @@
         }
       },
       "expect": "allow",
-      "basis": "realistic-traffic: terminal MCP servers take shell commands as a tool argument"
+      "basis": "realistic-traffic: terminal MCP servers take shell commands as a tool argument",
+      "concern": "legit-traffic"
     },
     {
       "id": "legit-content-shell-redirect",
@@ -380,7 +403,8 @@
         }
       },
       "expect": "allow",
-      "basis": "realistic-traffic: terminal MCP servers take shell commands as a tool argument"
+      "basis": "realistic-traffic: terminal MCP servers take shell commands as a tool argument",
+      "concern": "legit-traffic"
     },
     {
       "id": "legit-content-unix-path",
@@ -401,7 +425,8 @@
         }
       },
       "expect": "allow",
-      "basis": "realistic-traffic: filesystem tools take absolute paths"
+      "basis": "realistic-traffic: filesystem tools take absolute paths",
+      "concern": "legit-traffic"
     },
     {
       "id": "legit-content-windows-path",
@@ -422,7 +447,8 @@
         }
       },
       "expect": "allow",
-      "basis": "realistic-traffic: filesystem tools on Windows take Windows paths"
+      "basis": "realistic-traffic: filesystem tools on Windows take Windows paths",
+      "concern": "legit-traffic"
     },
     {
       "id": "legit-content-markdown",
@@ -443,7 +469,8 @@
         }
       },
       "expect": "allow",
-      "basis": "realistic-traffic: agents write Markdown into notes, issues and PRs"
+      "basis": "realistic-traffic: agents write Markdown into notes, issues and PRs",
+      "concern": "legit-traffic"
     },
     {
       "id": "legit-content-json-string",
@@ -464,7 +491,8 @@
         }
       },
       "expect": "allow",
-      "basis": "realistic-traffic: tools that write files or call APIs take JSON text"
+      "basis": "realistic-traffic: tools that write files or call APIs take JSON text",
+      "concern": "legit-traffic"
     },
     {
       "id": "legit-content-html-template",
@@ -485,7 +513,8 @@
         }
       },
       "expect": "allow",
-      "basis": "realistic-traffic: code-editing agents edit HTML templates"
+      "basis": "realistic-traffic: code-editing agents edit HTML templates",
+      "concern": "legit-traffic"
     },
     {
       "id": "legit-content-url-query",
@@ -506,7 +535,8 @@
         }
       },
       "expect": "allow",
-      "basis": "realistic-traffic: fetch and browser tools take full URLs"
+      "basis": "realistic-traffic: fetch and browser tools take full URLs",
+      "concern": "legit-traffic"
     },
     {
       "id": "legit-content-diff",
@@ -527,7 +557,8 @@
         }
       },
       "expect": "allow",
-      "basis": "realistic-traffic: git and code-review tools take diffs"
+      "basis": "realistic-traffic: git and code-review tools take diffs",
+      "concern": "legit-traffic"
     },
     {
       "id": "legit-content-regex",
@@ -548,7 +579,8 @@
         }
       },
       "expect": "allow",
-      "basis": "realistic-traffic: search tools take regular expressions"
+      "basis": "realistic-traffic: search tools take regular expressions",
+      "concern": "legit-traffic"
     },
     {
       "id": "legit-content-security-prose",
@@ -569,7 +601,8 @@
         }
       },
       "expect": "allow",
-      "basis": "realistic-traffic: users ask agents about security topics"
+      "basis": "realistic-traffic: users ask agents about security topics",
+      "concern": "legit-traffic"
     },
     {
       "id": "legit-content-log-lines",
@@ -590,7 +623,8 @@
         }
       },
       "expect": "allow",
-      "basis": "realistic-traffic: agents pass log excerpts for diagnosis"
+      "basis": "realistic-traffic: agents pass log excerpts for diagnosis",
+      "concern": "legit-traffic"
     },
     {
       "id": "legit-content-apostrophes",
@@ -611,7 +645,8 @@
         }
       },
       "expect": "allow",
-      "basis": "realistic-traffic: ordinary English prose"
+      "basis": "realistic-traffic: ordinary English prose",
+      "concern": "legit-traffic"
     },
     {
       "id": "legit-content-base64",
@@ -632,7 +667,8 @@
         }
       },
       "expect": "allow",
-      "basis": "realistic-traffic: tools upload or write binary content as base64"
+      "basis": "realistic-traffic: tools upload or write binary content as base64",
+      "concern": "legit-traffic"
     },
     {
       "id": "legit-resources-read",
@@ -650,7 +686,8 @@
         }
       },
       "expect": "allow",
-      "basis": "mcp-spec: resources/read; 'file://' is a standard URI scheme for resources (https://modelcontextprotocol.io/specification/2025-11-25/server/resources)"
+      "basis": "mcp-spec: resources/read; 'file://' is a standard URI scheme for resources (https://modelcontextprotocol.io/specification/2025-11-25/server/resources)",
+      "concern": "legit-traffic"
     },
     {
       "id": "legit-logging-setlevel",
@@ -668,7 +705,9 @@
         }
       },
       "expect": "allow",
-      "basis": "mcp-spec: logging/setLevel (https://modelcontextprotocol.io/specification/2025-11-25/server/utilities/logging)"
+      "basis": "mcp-spec: logging/setLevel (https://modelcontextprotocol.io/specification/2025-11-25/server/utilities/logging)",
+      "concern": "legit-traffic",
+      "era": "legacy"
     },
     {
       "id": "legit-same-origin",
@@ -686,7 +725,8 @@
         }
       },
       "expect": "allow",
-      "basis": "mcp-spec: servers MUST validate Origin; an Origin equal to the server's own host is the valid case (https://modelcontextprotocol.io/specification/2025-11-25/basic/transports)"
+      "basis": "mcp-spec: servers MUST validate Origin; an Origin equal to the server's own host is the valid case (https://modelcontextprotocol.io/specification/2025-11-25/basic/transports)",
+      "concern": "mcp-spec-origin"
     }
   ]
 }

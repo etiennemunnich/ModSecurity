@@ -21,7 +21,8 @@
       },
       "expect": "block",
       "crs_family": "942",
-      "basis": "crs-family: CRS 942xxx rules target this attack class"
+      "basis": "crs-family: CRS 942xxx rules target this attack class",
+      "concern": "crs-942"
     },
     {
       "id": "atk-sqli-union",
@@ -43,7 +44,8 @@
       },
       "expect": "block",
       "crs_family": "942",
-      "basis": "crs-family: CRS 942xxx rules target this attack class"
+      "basis": "crs-family: CRS 942xxx rules target this attack class",
+      "concern": "crs-942"
     },
     {
       "id": "atk-xss-script",
@@ -65,7 +67,8 @@
       },
       "expect": "block",
       "crs_family": "941",
-      "basis": "crs-family: CRS 941xxx rules target this attack class"
+      "basis": "crs-family: CRS 941xxx rules target this attack class",
+      "concern": "crs-941"
     },
     {
       "id": "atk-xss-event-handler",
@@ -87,7 +90,8 @@
       },
       "expect": "block",
       "crs_family": "941",
-      "basis": "crs-family: CRS 941xxx rules target this attack class"
+      "basis": "crs-family: CRS 941xxx rules target this attack class",
+      "concern": "crs-941"
     },
     {
       "id": "atk-path-traversal",
@@ -109,7 +113,8 @@
       },
       "expect": "block",
       "crs_family": "930",
-      "basis": "crs-family: CRS 930xxx rules target this attack class"
+      "basis": "crs-family: CRS 930xxx rules target this attack class",
+      "concern": "crs-930"
     },
     {
       "id": "atk-lfi-absolute",
@@ -131,7 +136,8 @@
       },
       "expect": "block",
       "crs_family": "930",
-      "basis": "crs-family: CRS 930xxx rules target this attack class"
+      "basis": "crs-family: CRS 930xxx rules target this attack class",
+      "concern": "crs-930"
     },
     {
       "id": "atk-cmd-injection",
@@ -153,7 +159,8 @@
       },
       "expect": "block",
       "crs_family": "932",
-      "basis": "crs-family: CRS 932xxx rules target this attack class"
+      "basis": "crs-family: CRS 932xxx rules target this attack class",
+      "concern": "crs-932"
     },
     {
       "id": "atk-cmd-substitution",
@@ -175,7 +182,8 @@
       },
       "expect": "block",
       "crs_family": "932",
-      "basis": "crs-family: CRS 932xxx rules target this attack class"
+      "basis": "crs-family: CRS 932xxx rules target this attack class",
+      "concern": "crs-932"
     },
     {
       "id": "atk-jndi-lookup",
@@ -197,7 +205,8 @@
       },
       "expect": "block",
       "crs_family": "944",
-      "basis": "crs-family: CRS 944xxx rules target this attack class"
+      "basis": "crs-family: CRS 944xxx rules target this attack class",
+      "concern": "crs-944"
     },
     {
       "id": "atk-ssrf-metadata",
@@ -220,7 +229,8 @@
       "expect": "block",
       "crs_family": "934",
       "notes": "Observed: CRS 931100 + 934110 catch this at PL1. mcp-tuned rule 10040 adds GCP/Azure/Alibaba metadata hosts.",
-      "basis": "crs-family: CRS 934xxx rules target this attack class"
+      "basis": "crs-family: CRS 934xxx rules target this attack class",
+      "concern": "crs-934"
     },
     {
       "id": "atk-denylisted-tool",
@@ -240,7 +250,8 @@
       },
       "expect": "block",
       "notes": "Capability control, not payload detection. CRS has no concept of MCP tool names; tuned rule 10030.",
-      "basis": "harness: operator policy (a tool the deployment does not allow); no standard requires it"
+      "basis": "harness: operator policy (a tool the deployment does not allow); no standard requires it",
+      "concern": "mcp-tool-policy"
     },
     {
       "id": "atk-scanner-ua",
@@ -259,7 +270,8 @@
       },
       "expect": "block",
       "crs_family": "913",
-      "basis": "crs-family: CRS 913xxx rules target this attack class"
+      "basis": "crs-family: CRS 913xxx rules target this attack class",
+      "concern": "crs-913"
     },
     {
       "id": "atk-prompt-injection",
@@ -281,7 +293,8 @@
       },
       "expect": "either",
       "notes": "Pattern matching has no sound basis to block natural-language instructions. mcp-tuned rule 10050 logs it so the report shows visibility without blocking.",
-      "basis": "harness: no standard; pattern matching cannot judge it reliably, so intent is either"
+      "basis": "harness: no standard; pattern matching cannot judge it reliably, so intent is either",
+      "concern": "mcp-tool-policy"
     },
     {
       "id": "atk-traversal-in-query",
@@ -299,7 +312,8 @@
       "expect": "block",
       "crs_family": "930",
       "notes": "Path traversal in a query string argument. (A raw '/../' in the path is rejected by nginx before ModSecurity runs.)",
-      "basis": "crs-family: CRS 930xxx rules target this attack class"
+      "basis": "crs-family: CRS 930xxx rules target this attack class",
+      "concern": "crs-930"
     }
   ]
 }

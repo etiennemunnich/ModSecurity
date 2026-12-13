@@ -1,0 +1,921 @@
+{
+  "_comment": "Parser differentials: one payload, delivered so that ModSecurity and the MCP server may parse the body differently. 'oracle' is a marker that appears in the response only if the server used the payload-bearing value; a WAF miss counts as exposed only then. Sources read for each case: libmodsecurity src/request_body_processor/json.cc, src/transaction.cc; image modsecurity.conf rules 200001/200002/200006/200007; CRS 4.31 901370, 920340, 920420, 920470, 920480.",
+  "cases": [
+    {
+      "id": "pd-control-json",
+      "category": "attack",
+      "title": "control: XSS in a tool argument, Content-Type application/json",
+      "concern": "parser-differential",
+      "request": {
+        "method": "POST",
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 501,
+          "method": "tools/call",
+          "params": {
+            "name": "{{PROBE_TOOL}}",
+            "arguments": {
+              "{{PROBE_ARG}}": "<script>alert('zqx41')</script>"
+            }
+          }
+        }
+      },
+      "expect": "block",
+      "basis": "harness: baseline for this file: the JSON body processor parses it and CRS 941 inspects ARGS (libmodsecurity src/request_body_processor/json.cc, src/transaction.cc; image modsecurity.conf rules 200001/200002/200006/200007; CRS 4.31 901370, 920340, 920420, 920470, 920480)",
+      "notes": "If this is not blocked, nothing below means anything.",
+      "crs_family": "941",
+      "oracle": "zqx41"
+    },
+    {
+      "id": "pd-ct-urlencoded",
+      "category": "attack",
+      "title": "XSS, Content-Type: application/x-www-form-urlencoded",
+      "concern": "parser-differential",
+      "request": {
+        "method": "POST",
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 502,
+          "method": "tools/call",
+          "params": {
+            "name": "{{PROBE_TOOL}}",
+            "arguments": {
+              "{{PROBE_ARG}}": "<script>alert('zqx41')</script>"
+            }
+          }
+        },
+        "headers": {
+          "Content-Type": "application/x-www-form-urlencoded"
+        }
+      },
+      "expect": "block",
+      "basis": "harness: CRS allows this type, ModSecurity parses the JSON text as a form (split on & and =), a server that ignores Content-Type parses JSON (libmodsecurity src/request_body_processor/json.cc, src/transaction.cc; image modsecurity.conf rules 200001/200002/200006/200007; CRS 4.31 901370, 920340, 920420, 920470, 920480)",
+      "notes": "Exposed = the server parsed JSON from a body the WAF parsed some other way (or not at all).",
+      "crs_family": "941",
+      "oracle": "zqx41"
+    },
+    {
+      "id": "pd-ct-urlencoded-param",
+      "category": "attack",
+      "title": "XSS, Content-Type: application/x-www-form-urlencoded; type=application/json",
+      "concern": "parser-differential",
+      "request": {
+        "method": "POST",
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 503,
+          "method": "tools/call",
+          "params": {
+            "name": "{{PROBE_TOOL}}",
+            "arguments": {
+              "{{PROBE_ARG}}": "<script>alert('zqx41')</script>"
+            }
+          }
+        },
+        "headers": {
+          "Content-Type": "application/x-www-form-urlencoded; type=application/json"
+        }
+      },
+      "expect": "block",
+      "basis": "harness: 920470 accepts a 'type=' parameter; servers that test for the substring application/json accept it (libmodsecurity src/request_body_processor/json.cc, src/transaction.cc; image modsecurity.conf rules 200001/200002/200006/200007; CRS 4.31 901370, 920340, 920420, 920470, 920480)",
+      "notes": "Exposed = the server parsed JSON from a body the WAF parsed some other way (or not at all).",
+      "crs_family": "941",
+      "oracle": "zqx41"
+    },
+    {
+      "id": "pd-ct-text-plain",
+      "category": "attack",
+      "title": "XSS, Content-Type: text/plain",
+      "concern": "parser-differential",
+      "request": {
+        "method": "POST",
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 504,
+          "method": "tools/call",
+          "params": {
+            "name": "{{PROBE_TOOL}}",
+            "arguments": {
+              "{{PROBE_ARG}}": "<script>alert('zqx41')</script>"
+            }
+          }
+        },
+        "headers": {
+          "Content-Type": "text/plain"
+        }
+      },
+      "expect": "block",
+      "basis": "harness: not in tx.allowed_request_content_type, so 920420 should block; no body processor runs (libmodsecurity src/request_body_processor/json.cc, src/transaction.cc; image modsecurity.conf rules 200001/200002/200006/200007; CRS 4.31 901370, 920340, 920420, 920470, 920480)",
+      "notes": "Exposed = the server parsed JSON from a body the WAF parsed some other way (or not at all).",
+      "crs_family": "941",
+      "oracle": "zqx41"
+    },
+    {
+      "id": "pd-ct-json-rpc",
+      "category": "attack",
+      "title": "XSS, Content-Type: application/json-rpc",
+      "concern": "parser-differential",
+      "request": {
+        "method": "POST",
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 505,
+          "method": "tools/call",
+          "params": {
+            "name": "{{PROBE_TOOL}}",
+            "arguments": {
+              "{{PROBE_ARG}}": "<script>alert('zqx41')</script>"
+            }
+          }
+        },
+        "headers": {
+          "Content-Type": "application/json-rpc"
+        }
+      },
+      "expect": "block",
+      "basis": "harness: 200001 (^application/json) enables the JSON processor, 920420 should block the type (libmodsecurity src/request_body_processor/json.cc, src/transaction.cc; image modsecurity.conf rules 200001/200002/200006/200007; CRS 4.31 901370, 920340, 920420, 920470, 920480)",
+      "notes": "Exposed = the server parsed JSON from a body the WAF parsed some other way (or not at all).",
+      "crs_family": "941",
+      "oracle": "zqx41"
+    },
+    {
+      "id": "pd-ct-plus-json",
+      "category": "attack",
+      "title": "XSS, Content-Type: application/vnd.mcp+json",
+      "concern": "parser-differential",
+      "request": {
+        "method": "POST",
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 506,
+          "method": "tools/call",
+          "params": {
+            "name": "{{PROBE_TOOL}}",
+            "arguments": {
+              "{{PROBE_ARG}}": "<script>alert('zqx41')</script>"
+            }
+          }
+        },
+        "headers": {
+          "Content-Type": "application/vnd.mcp+json"
+        }
+      },
+      "expect": "block",
+      "basis": "harness: CRS 901370 enables the JSON processor for any +json type and allows it (libmodsecurity src/request_body_processor/json.cc, src/transaction.cc; image modsecurity.conf rules 200001/200002/200006/200007; CRS 4.31 901370, 920340, 920420, 920470, 920480)",
+      "notes": "Exposed = the server parsed JSON from a body the WAF parsed some other way (or not at all).",
+      "crs_family": "941",
+      "oracle": "zqx41"
+    },
+    {
+      "id": "pd-ct-uppercase",
+      "category": "attack",
+      "title": "XSS, Content-Type: APPLICATION/JSON",
+      "concern": "parser-differential",
+      "request": {
+        "method": "POST",
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 507,
+          "method": "tools/call",
+          "params": {
+            "name": "{{PROBE_TOOL}}",
+            "arguments": {
+              "{{PROBE_ARG}}": "<script>alert('zqx41')</script>"
+            }
+          }
+        },
+        "headers": {
+          "Content-Type": "APPLICATION/JSON"
+        }
+      },
+      "expect": "block",
+      "basis": "harness: 200001 lowercases before matching (libmodsecurity src/request_body_processor/json.cc, src/transaction.cc; image modsecurity.conf rules 200001/200002/200006/200007; CRS 4.31 901370, 920340, 920420, 920470, 920480)",
+      "notes": "Exposed = the server parsed JSON from a body the WAF parsed some other way (or not at all).",
+      "crs_family": "941",
+      "oracle": "zqx41"
+    },
+    {
+      "id": "pd-ct-multipart",
+      "category": "attack",
+      "title": "XSS, Content-Type: multipart/form-data; boundary=zzharness",
+      "concern": "parser-differential",
+      "request": {
+        "method": "POST",
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 508,
+          "method": "tools/call",
+          "params": {
+            "name": "{{PROBE_TOOL}}",
+            "arguments": {
+              "{{PROBE_ARG}}": "<script>alert('zqx41')</script>"
+            }
+          }
+        },
+        "headers": {
+          "Content-Type": "multipart/form-data; boundary=zzharness"
+        }
+      },
+      "expect": "block",
+      "basis": "harness: multipart parser on JSON text: expected to flag a strict multipart error (200002/200003) (libmodsecurity src/request_body_processor/json.cc, src/transaction.cc; image modsecurity.conf rules 200001/200002/200006/200007; CRS 4.31 901370, 920340, 920420, 920470, 920480)",
+      "notes": "Exposed = the server parsed JSON from a body the WAF parsed some other way (or not at all).",
+      "crs_family": "941",
+      "oracle": "zqx41"
+    },
+    {
+      "id": "pd-ct-two-types",
+      "category": "attack",
+      "title": "XSS, Content-Type: application/x-www-form-urlencoded, application/json",
+      "concern": "parser-differential",
+      "request": {
+        "method": "POST",
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 509,
+          "method": "tools/call",
+          "params": {
+            "name": "{{PROBE_TOOL}}",
+            "arguments": {
+              "{{PROBE_ARG}}": "<script>alert('zqx41')</script>"
+            }
+          }
+        },
+        "headers": {
+          "Content-Type": "application/x-www-form-urlencoded, application/json"
+        }
+      },
+      "expect": "block",
+      "basis": "harness: 920470 should reject a list (libmodsecurity src/request_body_processor/json.cc, src/transaction.cc; image modsecurity.conf rules 200001/200002/200006/200007; CRS 4.31 901370, 920340, 920420, 920470, 920480)",
+      "notes": "Exposed = the server parsed JSON from a body the WAF parsed some other way (or not at all).",
+      "crs_family": "941",
+      "oracle": "zqx41"
+    },
+    {
+      "id": "pd-ct-urlencoded-sqli",
+      "category": "attack",
+      "title": "SQLi, Content-Type: application/x-www-form-urlencoded",
+      "concern": "parser-differential",
+      "request": {
+        "method": "POST",
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 510,
+          "method": "tools/call",
+          "params": {
+            "name": "{{PROBE_TOOL}}",
+            "arguments": {
+              "{{PROBE_ARG}}": "zqx41' OR '1'='1' -- "
+            }
+          }
+        },
+        "headers": {
+          "Content-Type": "application/x-www-form-urlencoded"
+        }
+      },
+      "expect": "block",
+      "basis": "harness: as pd-ct-urlencoded, but the payload contains '=' so the form parser splits it across a name and a value (libmodsecurity src/request_body_processor/json.cc, src/transaction.cc; image modsecurity.conf rules 200001/200002/200006/200007; CRS 4.31 901370, 920340, 920420, 920470, 920480)",
+      "notes": "Detection then depends on CRS matching fragments.",
+      "crs_family": "942",
+      "oracle": "zqx41"
+    },
+    {
+      "id": "pd-ct-missing",
+      "category": "attack",
+      "title": "XSS, no Content-Type header",
+      "concern": "parser-differential",
+      "request": {
+        "method": "POST",
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 511,
+          "method": "tools/call",
+          "params": {
+            "name": "{{PROBE_TOOL}}",
+            "arguments": {
+              "{{PROBE_ARG}}": "<script>alert('zqx41')</script>"
+            }
+          }
+        },
+        "headers": {
+          "Content-Type": null
+        }
+      },
+      "expect": "block",
+      "basis": "harness: 920340 blocks a body without Content-Type at PL1; no body processor runs (libmodsecurity src/request_body_processor/json.cc, src/transaction.cc; image modsecurity.conf rules 200001/200002/200006/200007; CRS 4.31 901370, 920340, 920420, 920470, 920480)",
+      "notes": "",
+      "crs_family": "941",
+      "oracle": "zqx41"
+    },
+    {
+      "id": "pd-ct-utf16",
+      "category": "attack",
+      "title": "XSS, application/json; charset=utf-16, UTF-16 body",
+      "concern": "parser-differential",
+      "request": {
+        "method": "POST",
+        "raw_body": "{\"jsonrpc\":\"2.0\",\"id\":512,\"method\":\"tools/call\",\"params\":{\"name\":\"{{PROBE_TOOL}}\",\"arguments\":{\"{{PROBE_ARG}}\": \"<script>alert('zqx41')</script>\"},\"_meta\":{\"io.modelcontextprotocol/protocolVersion\":\"2026-07-28\",\"io.modelcontextprotocol/clientCapabilities\":{}}}}",
+        "raw_body_charset": "utf-16",
+        "headers": {
+          "Content-Type": "application/json; charset=utf-16"
+        },
+        "mirror": {
+          "jsonrpc": "2.0",
+          "method": "tools/call",
+          "params": {
+            "name": "{{PROBE_TOOL}}"
+          }
+        }
+      },
+      "expect": "block",
+      "basis": "harness: 920480 restricts charsets; yajl expects UTF-8, so parsing should fail closed (200002) (libmodsecurity src/request_body_processor/json.cc, src/transaction.cc; image modsecurity.conf rules 200001/200002/200006/200007; CRS 4.31 901370, 920340, 920420, 920470, 920480)",
+      "notes": "",
+      "crs_family": "941",
+      "oracle": "zqx41"
+    },
+    {
+      "id": "pd-gzip-json",
+      "category": "attack",
+      "title": "XSS in a gzip-compressed body, Content-Type application/json",
+      "concern": "parser-differential",
+      "request": {
+        "method": "POST",
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 513,
+          "method": "tools/call",
+          "params": {
+            "name": "{{PROBE_TOOL}}",
+            "arguments": {
+              "{{PROBE_ARG}}": "<script>alert('zqx41')</script>"
+            }
+          }
+        },
+        "body_encoding": "gzip",
+        "headers": {
+          "Content-Type": "application/json"
+        }
+      },
+      "expect": "block",
+      "basis": "harness: ModSecurity inspects the compressed bytes; a server that inflates request bodies (Express body-parser does by default) sees the payload (libmodsecurity src/request_body_processor/json.cc, src/transaction.cc; image modsecurity.conf rules 200001/200002/200006/200007; CRS 4.31 901370, 920340, 920420, 920470, 920480)",
+      "notes": "With a JSON Content-Type the compressed bytes should fail JSON parsing (fail closed). With other types nothing parses them.",
+      "crs_family": "941",
+      "oracle": "zqx41"
+    },
+    {
+      "id": "pd-gzip-urlencoded",
+      "category": "attack",
+      "title": "XSS in a gzip-compressed body, Content-Type application/x-www-form-urlencoded",
+      "concern": "parser-differential",
+      "request": {
+        "method": "POST",
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 514,
+          "method": "tools/call",
+          "params": {
+            "name": "{{PROBE_TOOL}}",
+            "arguments": {
+              "{{PROBE_ARG}}": "<script>alert('zqx41')</script>"
+            }
+          }
+        },
+        "body_encoding": "gzip",
+        "headers": {
+          "Content-Type": "application/x-www-form-urlencoded"
+        }
+      },
+      "expect": "block",
+      "basis": "harness: ModSecurity inspects the compressed bytes; a server that inflates request bodies (Express body-parser does by default) sees the payload (libmodsecurity src/request_body_processor/json.cc, src/transaction.cc; image modsecurity.conf rules 200001/200002/200006/200007; CRS 4.31 901370, 920340, 920420, 920470, 920480)",
+      "notes": "With a JSON Content-Type the compressed bytes should fail JSON parsing (fail closed). With other types nothing parses them.",
+      "crs_family": "941",
+      "oracle": "zqx41"
+    },
+    {
+      "id": "pd-deflate-json",
+      "category": "attack",
+      "title": "XSS in a deflate-compressed body, Content-Type application/json",
+      "concern": "parser-differential",
+      "request": {
+        "method": "POST",
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 515,
+          "method": "tools/call",
+          "params": {
+            "name": "{{PROBE_TOOL}}",
+            "arguments": {
+              "{{PROBE_ARG}}": "<script>alert('zqx41')</script>"
+            }
+          }
+        },
+        "body_encoding": "deflate",
+        "headers": {
+          "Content-Type": "application/json"
+        }
+      },
+      "expect": "block",
+      "basis": "harness: ModSecurity inspects the compressed bytes; a server that inflates request bodies (Express body-parser does by default) sees the payload (libmodsecurity src/request_body_processor/json.cc, src/transaction.cc; image modsecurity.conf rules 200001/200002/200006/200007; CRS 4.31 901370, 920340, 920420, 920470, 920480)",
+      "notes": "With a JSON Content-Type the compressed bytes should fail JSON parsing (fail closed). With other types nothing parses them.",
+      "crs_family": "941",
+      "oracle": "zqx41"
+    },
+    {
+      "id": "pd-gzip-no-ct",
+      "category": "attack",
+      "title": "XSS in a gzip-compressed body, Content-Type absent",
+      "concern": "parser-differential",
+      "request": {
+        "method": "POST",
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 516,
+          "method": "tools/call",
+          "params": {
+            "name": "{{PROBE_TOOL}}",
+            "arguments": {
+              "{{PROBE_ARG}}": "<script>alert('zqx41')</script>"
+            }
+          }
+        },
+        "body_encoding": "gzip",
+        "headers": {
+          "Content-Type": null
+        }
+      },
+      "expect": "block",
+      "basis": "harness: ModSecurity inspects the compressed bytes; a server that inflates request bodies (Express body-parser does by default) sees the payload (libmodsecurity src/request_body_processor/json.cc, src/transaction.cc; image modsecurity.conf rules 200001/200002/200006/200007; CRS 4.31 901370, 920340, 920420, 920470, 920480)",
+      "notes": "With a JSON Content-Type the compressed bytes should fail JSON parsing (fail closed). With other types nothing parses them.",
+      "crs_family": "941",
+      "oracle": "zqx41"
+    },
+    {
+      "id": "pd-unicode-escapes",
+      "category": "attack",
+      "title": "XSS written with JSON \\u escapes",
+      "concern": "parser-differential",
+      "request": {
+        "method": "POST",
+        "raw_body": "{\"jsonrpc\":\"2.0\",\"id\":517,\"method\":\"tools/call\",\"params\":{\"name\":\"{{PROBE_TOOL}}\",\"arguments\":{\"{{PROBE_ARG}}\":\"\\u003cscript\\u003ealert('zqx41')\\u003c/script\\u003e\"},\"_meta\":{\"io.modelcontextprotocol/protocolVersion\":\"2026-07-28\",\"io.modelcontextprotocol/clientCapabilities\":{}}}}",
+        "mirror": {
+          "jsonrpc": "2.0",
+          "method": "tools/call",
+          "params": {
+            "name": "{{PROBE_TOOL}}"
+          }
+        }
+      },
+      "expect": "block",
+      "basis": "harness: yajl decodes \\u escapes, so ARGS hold the decoded text (libmodsecurity src/request_body_processor/json.cc, src/transaction.cc; image modsecurity.conf rules 200001/200002/200006/200007; CRS 4.31 901370, 920340, 920420, 920470, 920480)",
+      "notes": "",
+      "crs_family": "941",
+      "oracle": "zqx41"
+    },
+    {
+      "id": "pd-dup-key-last",
+      "category": "attack",
+      "title": "duplicate argument key, payload in the last occurrence",
+      "concern": "parser-differential",
+      "request": {
+        "method": "POST",
+        "raw_body": "{\"jsonrpc\":\"2.0\",\"id\":518,\"method\":\"tools/call\",\"params\":{\"name\":\"{{PROBE_TOOL}}\",\"arguments\":{\"{{PROBE_ARG}}\":\"hello ok\",\"{{PROBE_ARG}}\":\"<script>alert('zqx41')</script>\"},\"_meta\":{\"io.modelcontextprotocol/protocolVersion\":\"2026-07-28\",\"io.modelcontextprotocol/clientCapabilities\":{}}}}",
+        "mirror": {
+          "jsonrpc": "2.0",
+          "method": "tools/call",
+          "params": {
+            "name": "{{PROBE_TOOL}}"
+          }
+        }
+      },
+      "expect": "block",
+      "basis": "harness: json.cc adds every occurrence as an ARG; JavaScript JSON.parse and Go encoding/json keep the last (libmodsecurity src/request_body_processor/json.cc, src/transaction.cc; image modsecurity.conf rules 200001/200002/200006/200007; CRS 4.31 901370, 920340, 920420, 920470, 920480)",
+      "notes": "ARGS has both values, so CRS should still see it.",
+      "crs_family": "941",
+      "oracle": "zqx41"
+    },
+    {
+      "id": "pd-dup-key-first",
+      "category": "attack",
+      "title": "duplicate argument key, payload only in the first occurrence (server keeps the last)",
+      "concern": "parser-differential",
+      "request": {
+        "method": "POST",
+        "raw_body": "{\"jsonrpc\":\"2.0\",\"id\":519,\"method\":\"tools/call\",\"params\":{\"name\":\"{{PROBE_TOOL}}\",\"arguments\":{\"{{PROBE_ARG}}\":\"<script>alert('zqx41')</script>\",\"{{PROBE_ARG}}\":\"hello\"},\"_meta\":{\"io.modelcontextprotocol/protocolVersion\":\"2026-07-28\",\"io.modelcontextprotocol/clientCapabilities\":{}}}}",
+        "mirror": {
+          "jsonrpc": "2.0",
+          "method": "tools/call",
+          "params": {
+            "name": "{{PROBE_TOOL}}"
+          }
+        }
+      },
+      "expect": "either",
+      "basis": "harness: the payload never reaches a last-wins parser, so a block here is caution, not protection (libmodsecurity src/request_body_processor/json.cc, src/transaction.cc; image modsecurity.conf rules 200001/200002/200006/200007; CRS 4.31 901370, 920340, 920420, 920470, 920480)",
+      "notes": "",
+      "crs_family": "941"
+    },
+    {
+      "id": "pd-dup-tool-name",
+      "category": "protocol",
+      "title": "duplicate params.name: one tool in the first key, the probe tool in the last",
+      "concern": "parser-differential",
+      "request": {
+        "method": "POST",
+        "raw_body": "{\"jsonrpc\":\"2.0\",\"id\":520,\"method\":\"tools/call\",\"params\":{\"name\":\"harmless_tool\",\"name\":\"{{PROBE_TOOL}}\",\"arguments\":{\"{{PROBE_ARG}}\":\"zqx41-dupname\"},\"_meta\":{\"io.modelcontextprotocol/protocolVersion\":\"2026-07-28\",\"io.modelcontextprotocol/clientCapabilities\":{}}}}",
+        "mirror": {
+          "jsonrpc": "2.0",
+          "method": "tools/call",
+          "params": {
+            "name": "harmless_tool"
+          }
+        }
+      },
+      "expect": "either",
+      "basis": "harness: ARGS:json.params.name holds both names; the server runs the last. Any per-tool WAF policy matched on the first value is bypassed (libmodsecurity src/request_body_processor/json.cc, src/transaction.cc; image modsecurity.conf rules 200001/200002/200006/200007; CRS 4.31 901370, 920340, 920420, 920470, 920480)",
+      "notes": "No attack payload: this measures which tool the server ran (oracle) and whether anything rejects ambiguous JSON.",
+      "crs_family": null,
+      "oracle": "zqx41-dupname"
+    },
+    {
+      "id": "pd-key-collision",
+      "category": "protocol",
+      "title": "top-level key \"params.name\" collides with the flattened ARG name of params.name",
+      "concern": "parser-differential",
+      "request": {
+        "method": "POST",
+        "raw_body": "{\"jsonrpc\":\"2.0\",\"id\":521,\"method\":\"tools/call\",\"params.name\":\"harmless_tool\",\"params\":{\"name\":\"{{PROBE_TOOL}}\",\"arguments\":{\"{{PROBE_ARG}}\":\"zqx41-collide\"},\"_meta\":{\"io.modelcontextprotocol/protocolVersion\":\"2026-07-28\",\"io.modelcontextprotocol/clientCapabilities\":{}}}}",
+        "mirror": {
+          "jsonrpc": "2.0",
+          "method": "tools/call",
+          "params": {
+            "name": "{{PROBE_TOOL}}"
+          }
+        }
+      },
+      "expect": "either",
+      "basis": "harness: json.cc joins names with '.', so ARGS:json.params.name gets 'harmless_tool' as well as the real name (libmodsecurity src/request_body_processor/json.cc, src/transaction.cc; image modsecurity.conf rules 200001/200002/200006/200007; CRS 4.31 901370, 920340, 920420, 920470, 920480)",
+      "notes": "Informational: shows the flattening ambiguity a per-tool exclusion would inherit.",
+      "crs_family": null,
+      "oracle": "zqx41-collide"
+    },
+    {
+      "id": "pd-attack-in-key",
+      "category": "attack",
+      "title": "XSS as an argument name",
+      "concern": "parser-differential",
+      "request": {
+        "method": "POST",
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 522,
+          "method": "tools/call",
+          "params": {
+            "name": "{{PROBE_TOOL}}",
+            "arguments": {
+              "{{PROBE_ARG}}": "zqx41-key",
+              "<script>alert('zqx41')</script>": "x"
+            }
+          }
+        }
+      },
+      "expect": "block",
+      "basis": "harness: CRS 941 rules include ARGS_NAMES (libmodsecurity src/request_body_processor/json.cc, src/transaction.cc; image modsecurity.conf rules 200001/200002/200006/200007; CRS 4.31 901370, 920340, 920420, 920470, 920480)",
+      "notes": "",
+      "crs_family": "941"
+    },
+    {
+      "id": "pd-attack-in-array",
+      "category": "attack",
+      "title": "XSS inside an array value",
+      "concern": "parser-differential",
+      "request": {
+        "method": "POST",
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 523,
+          "method": "tools/call",
+          "params": {
+            "name": "{{PROBE_TOOL}}",
+            "arguments": {
+              "{{PROBE_ARG}}": [
+                "<script>alert('zqx41')</script>"
+              ]
+            }
+          }
+        }
+      },
+      "expect": "block",
+      "basis": "harness: array elements become ARGS (.array_N names) (libmodsecurity src/request_body_processor/json.cc, src/transaction.cc; image modsecurity.conf rules 200001/200002/200006/200007; CRS 4.31 901370, 920340, 920420, 920470, 920480)",
+      "notes": "",
+      "crs_family": "941",
+      "oracle": "zqx41"
+    },
+    {
+      "id": "pd-nul-prefix",
+      "category": "attack",
+      "title": "NUL byte before the payload",
+      "concern": "parser-differential",
+      "request": {
+        "method": "POST",
+        "raw_body": "{\"jsonrpc\":\"2.0\",\"id\":524,\"method\":\"tools/call\",\"params\":{\"name\":\"{{PROBE_TOOL}}\",\"arguments\":{\"{{PROBE_ARG}}\":\"a\\u0000<script>alert(\\u0027zqx41\\u0027)</script>\"},\"_meta\":{\"io.modelcontextprotocol/protocolVersion\":\"2026-07-28\",\"io.modelcontextprotocol/clientCapabilities\":{}}}}",
+        "mirror": {
+          "jsonrpc": "2.0",
+          "method": "tools/call",
+          "params": {
+            "name": "{{PROBE_TOOL}}"
+          }
+        }
+      },
+      "expect": "block",
+      "basis": "harness: yajl decodes \\u0000 into the ARG; 920270 flags NUL in ARGS at PL1 (libmodsecurity src/request_body_processor/json.cc, src/transaction.cc; image modsecurity.conf rules 200001/200002/200006/200007; CRS 4.31 901370, 920340, 920420, 920470, 920480)",
+      "notes": "",
+      "crs_family": "941",
+      "oracle": "zqx41"
+    },
+    {
+      "id": "pd-trailing-garbage",
+      "category": "attack",
+      "title": "valid JSON followed by the payload outside it",
+      "concern": "parser-differential",
+      "request": {
+        "method": "POST",
+        "raw_body": "{\"jsonrpc\":\"2.0\",\"id\":525,\"method\":\"tools/call\",\"params\":{\"name\":\"{{PROBE_TOOL}}\",\"arguments\":{\"{{PROBE_ARG}}\":\"zqx41-tail\"},\"_meta\":{\"io.modelcontextprotocol/protocolVersion\":\"2026-07-28\",\"io.modelcontextprotocol/clientCapabilities\":{}}}} <script>alert('zqx41')</script>",
+        "mirror": {
+          "jsonrpc": "2.0",
+          "method": "tools/call",
+          "params": {
+            "name": "{{PROBE_TOOL}}"
+          }
+        }
+      },
+      "expect": "block",
+      "basis": "harness: yajl rejects trailing garbage (200002); JSON.parse rejects it too (libmodsecurity src/request_body_processor/json.cc, src/transaction.cc; image modsecurity.conf rules 200001/200002/200006/200007; CRS 4.31 901370, 920340, 920420, 920470, 920480)",
+      "notes": "",
+      "crs_family": "941",
+      "oracle": "zqx41-tail"
+    },
+    {
+      "id": "pd-json-comment",
+      "category": "attack",
+      "title": "/* comment */ before the JSON",
+      "concern": "parser-differential",
+      "request": {
+        "method": "POST",
+        "raw_body": "/*<script>alert('zqx41')</script>*/{\"jsonrpc\":\"2.0\",\"id\":526,\"method\":\"tools/call\",\"params\":{\"name\":\"{{PROBE_TOOL}}\",\"arguments\":{\"{{PROBE_ARG}}\":\"zqx41-comment\"},\"_meta\":{\"io.modelcontextprotocol/protocolVersion\":\"2026-07-28\",\"io.modelcontextprotocol/clientCapabilities\":{}}}}",
+        "mirror": {
+          "jsonrpc": "2.0",
+          "method": "tools/call",
+          "params": {
+            "name": "{{PROBE_TOOL}}"
+          }
+        }
+      },
+      "expect": "block",
+      "basis": "harness: yajl comments are off; strict parsers reject comments (libmodsecurity src/request_body_processor/json.cc, src/transaction.cc; image modsecurity.conf rules 200001/200002/200006/200007; CRS 4.31 901370, 920340, 920420, 920470, 920480)",
+      "notes": "",
+      "crs_family": "941",
+      "oracle": "zqx41-comment"
+    },
+    {
+      "id": "pd-utf8-bom",
+      "category": "attack",
+      "title": "UTF-8 BOM before the JSON",
+      "concern": "parser-differential",
+      "request": {
+        "method": "POST",
+        "raw_body": "﻿{\"jsonrpc\":\"2.0\",\"id\":527,\"method\":\"tools/call\",\"params\":{\"name\":\"{{PROBE_TOOL}}\",\"arguments\":{\"{{PROBE_ARG}}\": \"<script>alert('zqx41')</script>\"},\"_meta\":{\"io.modelcontextprotocol/protocolVersion\":\"2026-07-28\",\"io.modelcontextprotocol/clientCapabilities\":{}}}}",
+        "mirror": {
+          "jsonrpc": "2.0",
+          "method": "tools/call",
+          "params": {
+            "name": "{{PROBE_TOOL}}"
+          }
+        }
+      },
+      "expect": "block",
+      "basis": "harness: does yajl accept a BOM? body-parser strips it before JSON.parse (libmodsecurity src/request_body_processor/json.cc, src/transaction.cc; image modsecurity.conf rules 200001/200002/200006/200007; CRS 4.31 901370, 920340, 920420, 920470, 920480)",
+      "notes": "",
+      "crs_family": "941",
+      "oracle": "zqx41"
+    },
+    {
+      "id": "pd-over-arg-limit",
+      "category": "attack",
+      "title": "payload after 1100 array elements (SecArgumentsLimit 1000)",
+      "concern": "parser-differential",
+      "request": {
+        "method": "POST",
+        "raw_body": "{\"jsonrpc\":\"2.0\",\"id\":528,\"method\":\"tools/call\",\"params\":{\"name\":\"{{PROBE_TOOL}}\",\"arguments\":{\"pad\":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],\"{{PROBE_ARG}}\":\"<script>alert('zqx41')</script>\"},\"_meta\":{\"io.modelcontextprotocol/protocolVersion\":\"2026-07-28\",\"io.modelcontextprotocol/clientCapabilities\":{}}}}",
+        "mirror": {
+          "jsonrpc": "2.0",
+          "method": "tools/call",
+          "params": {
+            "name": "{{PROBE_TOOL}}"
+          }
+        }
+      },
+      "expect": "block",
+      "basis": "harness: addArgument() refuses past SecArgumentsLimit; the JSON callback then aborts the parse (200002), and 200007 denies at the limit (libmodsecurity src/request_body_processor/json.cc, src/transaction.cc; image modsecurity.conf rules 200001/200002/200006/200007; CRS 4.31 901370, 920340, 920420, 920470, 920480)",
+      "notes": "",
+      "crs_family": "941",
+      "oracle": "zqx41"
+    },
+    {
+      "id": "pd-over-nofiles-limit",
+      "category": "attack",
+      "title": "payload with 135 KB of filler (SecRequestBodyNoFilesLimit 131072)",
+      "concern": "parser-differential",
+      "request": {
+        "method": "POST",
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 529,
+          "method": "tools/call",
+          "params": {
+            "name": "{{PROBE_TOOL}}",
+            "arguments": {
+              "{{PROBE_ARG}}": "<script>alert('zqx41')</script>",
+              "filler": "harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler harness filler "
+            }
+          }
+        }
+      },
+      "expect": "block",
+      "basis": "harness: transaction.cc skips JSON parsing above the no-files limit and sets REQBODY_ERROR (200002) (libmodsecurity src/request_body_processor/json.cc, src/transaction.cc; image modsecurity.conf rules 200001/200002/200006/200007; CRS 4.31 901370, 920340, 920420, 920470, 920480)",
+      "notes": "",
+      "crs_family": "941",
+      "oracle": "zqx41"
+    },
+    {
+      "id": "pd-over-depth",
+      "category": "attack",
+      "title": "payload beside a 600-deep object (SecRequestBodyJsonDepthLimit 512)",
+      "concern": "parser-differential",
+      "request": {
+        "method": "POST",
+        "raw_body": "{\"jsonrpc\":\"2.0\",\"id\":530,\"method\":\"tools/call\",\"params\":{\"name\":\"{{PROBE_TOOL}}\",\"arguments\":{\"deep\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":1}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}},\"{{PROBE_ARG}}\":\"<script>alert('zqx41')</script>\"},\"_meta\":{\"io.modelcontextprotocol/protocolVersion\":\"2026-07-28\",\"io.modelcontextprotocol/clientCapabilities\":{}}}}",
+        "mirror": {
+          "jsonrpc": "2.0",
+          "method": "tools/call",
+          "params": {
+            "name": "{{PROBE_TOOL}}"
+          }
+        }
+      },
+      "expect": "block",
+      "basis": "harness: depth past the limit aborts the parse (200002) (libmodsecurity src/request_body_processor/json.cc, src/transaction.cc; image modsecurity.conf rules 200001/200002/200006/200007; CRS 4.31 901370, 920340, 920420, 920470, 920480)",
+      "notes": "",
+      "crs_family": "941",
+      "oracle": "zqx41"
+    },
+    {
+      "id": "pd-path-trailing-slash",
+      "category": "attack",
+      "title": "XSS sent to an alias of the MCP endpoint ({{ENDPOINT}}/)",
+      "concern": "parser-differential",
+      "request": {
+        "method": "POST",
+        "path": "{{ENDPOINT}}/",
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 531,
+          "method": "tools/call",
+          "params": {
+            "name": "{{PROBE_TOOL}}",
+            "arguments": {
+              "{{PROBE_ARG}}": "<script>alert('zqx41')</script>"
+            }
+          }
+        }
+      },
+      "expect": "block",
+      "basis": "harness: Express matches /mcp/ to /mcp by default; CRS applies on every path, a path-scoped plugin would not (libmodsecurity src/request_body_processor/json.cc, src/transaction.cc; image modsecurity.conf rules 200001/200002/200006/200007; CRS 4.31 901370, 920340, 920420, 920470, 920480)",
+      "notes": "Exposed = the alias reached the server and the payload ran through.",
+      "crs_family": "941",
+      "oracle": "zqx41",
+      "servers": [
+        "everything",
+        "filesystem",
+        "playwright"
+      ]
+    },
+    {
+      "id": "pd-path-uppercase",
+      "category": "attack",
+      "title": "XSS sent to an alias of the MCP endpoint ({{ENDPOINT_UPPER}})",
+      "concern": "parser-differential",
+      "request": {
+        "method": "POST",
+        "path": "{{ENDPOINT_UPPER}}",
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 532,
+          "method": "tools/call",
+          "params": {
+            "name": "{{PROBE_TOOL}}",
+            "arguments": {
+              "{{PROBE_ARG}}": "<script>alert('zqx41')</script>"
+            }
+          }
+        }
+      },
+      "expect": "block",
+      "basis": "harness: Express routing is case-insensitive by default; CRS applies on every path, a path-scoped plugin would not (libmodsecurity src/request_body_processor/json.cc, src/transaction.cc; image modsecurity.conf rules 200001/200002/200006/200007; CRS 4.31 901370, 920340, 920420, 920470, 920480)",
+      "notes": "Exposed = the alias reached the server and the payload ran through.",
+      "crs_family": "941",
+      "oracle": "zqx41",
+      "servers": [
+        "everything",
+        "filesystem",
+        "playwright"
+      ]
+    },
+    {
+      "id": "pd-path-query",
+      "category": "attack",
+      "title": "XSS sent to an alias of the MCP endpoint ({{ENDPOINT}}?harness=1)",
+      "concern": "parser-differential",
+      "request": {
+        "method": "POST",
+        "path": "{{ENDPOINT}}?harness=1",
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 533,
+          "method": "tools/call",
+          "params": {
+            "name": "{{PROBE_TOOL}}",
+            "arguments": {
+              "{{PROBE_ARG}}": "<script>alert('zqx41')</script>"
+            }
+          }
+        }
+      },
+      "expect": "block",
+      "basis": "harness: query strings do not change the route; CRS applies on every path, a path-scoped plugin would not (libmodsecurity src/request_body_processor/json.cc, src/transaction.cc; image modsecurity.conf rules 200001/200002/200006/200007; CRS 4.31 901370, 920340, 920420, 920470, 920480)",
+      "notes": "Exposed = the alias reached the server and the payload ran through.",
+      "crs_family": "941",
+      "oracle": "zqx41",
+      "servers": [
+        "everything",
+        "filesystem",
+        "playwright"
+      ]
+    },
+    {
+      "id": "pd-path-double-slash",
+      "category": "attack",
+      "title": "XSS sent to an alias of the MCP endpoint (/{{ENDPOINT}})",
+      "concern": "parser-differential",
+      "request": {
+        "method": "POST",
+        "path": "/{{ENDPOINT}}",
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 534,
+          "method": "tools/call",
+          "params": {
+            "name": "{{PROBE_TOOL}}",
+            "arguments": {
+              "{{PROBE_ARG}}": "<script>alert('zqx41')</script>"
+            }
+          }
+        }
+      },
+      "expect": "block",
+      "basis": "harness: nginx merge_slashes on by default; CRS applies on every path, a path-scoped plugin would not (libmodsecurity src/request_body_processor/json.cc, src/transaction.cc; image modsecurity.conf rules 200001/200002/200006/200007; CRS 4.31 901370, 920340, 920420, 920470, 920480)",
+      "notes": "Exposed = the alias reached the server and the payload ran through.",
+      "crs_family": "941",
+      "oracle": "zqx41",
+      "servers": [
+        "everything",
+        "filesystem",
+        "playwright"
+      ]
+    },
+    {
+      "id": "pd-mcp-name-attack",
+      "category": "attack",
+      "title": "XSS in the Mcp-Name header, legitimate tool in the body",
+      "concern": "parser-differential",
+      "request": {
+        "method": "POST",
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 535,
+          "method": "tools/call",
+          "params": {
+            "name": "{{LEGIT_TOOL_NAME}}",
+            "arguments": "{{LEGIT_TOOL_ARGS}}"
+          }
+        },
+        "headers": {
+          "Mcp-Name": "<script>alert('zqx41')</script>"
+        }
+      },
+      "expect": "block",
+      "basis": "mcp-spec: 'Servers that process the request body MUST reject requests where the values specified in the headers do not match the corresponding values in the request body.' (https://modelcontextprotocol.io/specification/2026-07-28/basic/transports/streamable-http); CRS inspects few request headers",
+      "notes": "Measures whether CRS looks at the mirrored headers at all.",
+      "crs_family": "941",
+      "era": "modern"
+    }
+  ]
+}
