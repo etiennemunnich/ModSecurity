@@ -90,9 +90,9 @@ The shipped rule sets are tiers, each answering one question:
 |---|---|---|
 | `engine-only` | ModSecurity with the image's published config (from `modsecurity.conf-recommended`), **no CRS**. Run once; paranoia does not apply. | What does the engine do on its own? |
 | `crs-defaults` | The CRS image's **published defaults**, unchanged. `rules/defaults.env` sets nothing but the image tag. | What does CRS do, and not do, for MCP at each paranoia level? |
-| `mcp-tuned` | Early MCP-aware rules (allow DELETE, JSON-RPC 2.0 shape, no batches, session-id and protocol-version checks, tool block list, metadata-SSRF, prompt-injection logging). | Being reworked as a CRS plugin, driven by the discovery results. |
+| `mcp-tuned` | CRS plus the MCP rules discovery showed are needed: no token in the query string, Origin validation, one `params.name`, no batch, no client-sent responses, a tool deny-list, and the 932350 `json.id` exclusion for PL3+. | What do MCP rules add on top of CRS, and at what cost? |
 
-Rules in your own rule sets go in IDs 10000–89999.
+Rules in your own rule sets go in IDs 100000–199999 (CRS uses 900000–999999).
 
 ```sh
 scripts/new-ruleset.sh my-rules --from mcp-tuned   # copy a starting point to rules/my-rules/
@@ -248,6 +248,17 @@ through PL3.
   JSON's own characters).
 
 CRS response rules inspect no JSON-RPC response at defaults.
+
+**MCP rules plus CRS** (`mcp-tuned`, FINDINGS.md section 7):
+- They block every Origin, query-token, batch, client-response and
+  duplicate-name case, with no new false positive.
+- With the 932350 `json.id` exclusion, PL3 drops from 132 to 84 blocked
+  legitimate requests. The 21 cases still blocked are all content cases
+  (code, shell, SQL, HTML, prose).
+- Still exposed:
+  - a float `id`, which the JSON flattening makes unenforceable;
+  - a legacy session ID, left out on purpose;
+  - two CRS detection gaps, which belong upstream.
 
 ## Layout
 

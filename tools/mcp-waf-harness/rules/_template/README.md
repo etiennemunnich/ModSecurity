@@ -11,5 +11,5 @@ Copy with `scripts/new-ruleset.sh <name>` (creates `rules/<name>/`), or point
 | `expect.json` | no | Per-case intended outcome for this rule set (`{"overrides": {"case-id": "block"}}`). |
 | `extra/*.conf` | no | The whole folder is mounted read-only at `/etc/modsecurity.d/harness-ruleset/`. Pull extra files in with `Include /etc/modsecurity.d/harness-ruleset/extra/*.conf` from `before-crs.conf`. |
 
-Use rule IDs 10000-89999 for your own rules; CRS owns 900000-999999.
+Use rule IDs 100000-199999 for your own rules (mcp-tuned uses 100100-100199); CRS owns 900000-999999.
 Check syntax before a run with `scripts/lint-rules.sh <name>`.

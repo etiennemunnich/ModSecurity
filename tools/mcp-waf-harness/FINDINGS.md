@@ -345,7 +345,61 @@ because buffering breaks the stream.
 | Reject batch arrays (legacy) | 3 of 4 servers (2.4) | MCP rule |
 | 944210 Base64 prefix, 932350 `json.id`, Markdown fence, `package.json` | 4.1, 5.3, 5.1 | Upstream CRS, each with a go-ftw test |
 
-## 7. Limits of this run
+## 7. Tier 3: MCP rules plus CRS (`mcp-tuned`)
+
+`rules/mcp-tuned` holds the rules from section 6 that are needed: no
+token in the query string (100110), Origin validation (100120–100122), a
+single `params.name` (100130), no batch (100131), no method-less body
+(100132), and a tool deny-list (100140, harness policy). It also excludes
+`ARGS_NAMES:json.id` from 932350 for PL3+ and allows DELETE. Runs:
+`20261213T080816Z-mcp-tuned-pl1` and `20261213T081014Z-mcp-tuned-pl3`,
+compared with the matrix.
+
+| Concern | CRS PL1 | + MCP rules PL1 | CRS PL3 | + MCP rules PL3 |
+|---|---|---|---|---|
+| Legitimate traffic: FP (136) | 48 | **44** | 132\* | **84** |
+| MCP 2026-07-28: FN / exposed (63) | 55 / 2 | 49 / **1** | 5 / 0\* | 46 / **1** |
+| MCP Origin and authorization: FN / exposed (12) | 12 / 9 | **0 / 0** | 0 / 0\* | **0 / 0** |
+| MCP 2025-11-25 legacy: FN / exposed (48) | 28 / 8 | 16 / **2** | 8 / 3\* | 12 / **0** |
+| Parser differential: FN / exposed (123) | 4 / 0 | 4 / 0 | 0 / 0 | 0 / 0 |
+| CRS families: FN / exposed (168) | 8 / 6 | 8 / 8† | 0 / 0\* | 4 / 4 |
+| Tool policy: FN / exposed (4) | 4 / 3 | **0 / 0** | 0 / 0\* | **0 / 0** |
+
+\* CRS PL3 blocks nearly everything (5.3). † The same two cases as with
+CRS alone. Playwright echoed the marker in this run and not in the matrix
+run; the rules are not the cause.
+
+Reading:
+
+- **No MCP rule blocked a legitimate request.** The 4 fewer false positives
+  at PL1 are DELETE.
+- **The 932350 exclusion makes PL3 usable for the protocol.** The 21
+  legitimate cases still blocked at PL3 are all content (code, shell, SQL,
+  HTML, prose), not the JSON-RPC envelope. What remains is the
+  per-tool exclusion problem, not a protocol problem. The exclusion costs
+  nothing in this corpus: the only CRS-family miss at PL3 is the Java object
+  (4.1), which 932350 never caught.
+- **What is still exposed, and why it stays:**
+  - The float `id` (github). It cannot be enforced in the WAF: the JSON
+    processor flattens values to strings, so the number 1.5 and the string
+    "1.5" are the same argument.
+  - The legacy non-ASCII session ID (filesystem, github). It is left out on
+    purpose: both servers ignore the ID.
+  - Backticks at PL1, and the Base64 Java object at every level. Both are
+    CRS detection gaps and belong upstream (4.1), not in MCP rules.
+- **Flattening shaped the rules twice.** A client-sent response with
+  `"result": {}` produces no argument at all, so 100132 tests for a missing
+  `method` instead. And types are lost, which rules out the `id` check.
+
+Placement, from this evidence:
+
+- The MCP rules are protocol-specific and need deployment input (allowed
+  origins, a tool policy). That makes them a CRS plugin, like the WordPress
+  and Nextcloud exclusion plugins.
+- The 932350 exclusion and the 944210 fix are generic. They belong in CRS
+  itself.
+
+## 8. Limits of this run
 
 - The attack cases are one or a few payloads per class. They show that CRS
   recognises each class inside MCP JSON, not how well it resists evasion.
