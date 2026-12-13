@@ -178,40 +178,43 @@ ModSecurity saw it.
 Adding `text/event-stream` is not a fix: buffering a stream breaks it. The
 report counts these responses per server.
 
-## What the shipped rule sets found
+## What discovery found
 
-The numbers are from a run on docker, across all four servers, at paranoia 1
-(see Verification):
+[FINDINGS.md](FINDINGS.md) has the full deep-dive. Every false positive is
+traced to a rule, its file and line, the matched variable and value. Headline
+figures at published defaults, CRS 4.31.0, across all four servers:
 
-| Run | Pass | Fail | TP | FN | FP | Protocol hardening |
-|---|---:|---:|---:|---:|---:|---:|
-| `crs-only` | 124 | 28 | 48 | 4 | 8 | 24/40 |
-| `mcp-tuned` | 148 | 4 | 52 | 0 | 4 | 40/40 |
-| `mcp-tuned` `--engine DetectionOnly` | 148 | 4 | 52 | 0 | 4 | 40/40 (would-block) |
+| Run | Legit cases blocked (of 35) | Attack cases missed (of 13) | Protocol cases blocked (of 12) |
+|---|---:|---:|---:|
+| `engine-only` | 0 | 13 | 3 |
+| `crs-defaults` PL1 | 12 | 1 | 5 |
+| `crs-defaults` PL2 | 21 | 1 | 5 |
+| `crs-defaults` PL3 | 34 | 0\* | 10\* |
+| `crs-defaults` PL4 | 35 | 0\* | 12\* |
 
-Matrix on `everything`: going to PL2 adds 3 false positives under both rule
-sets.
+\* Inflated, because every JSON-RPC request is blocked:
 
-- **Vanilla CRS blocks session termination.** `DELETE` is not in the default
-  allowed methods, so rule 911100 rejects the spec's session-termination
-  request.
-- **Vanilla CRS is blind to MCP's shape.** Batches, bad `Mcp-Session-Id`,
-  bad `MCP-Protocol-Version`, a deny-listed tool name and, on filesystem and
-  github, non-JSON-RPC bodies all pass through to the backend.
-- **An accidental outbound block.** For `everything` and `playwright`,
-  non-JSON-RPC requests are "blocked" only on the way out: rule 953100 (PHP
-  error leakage) matches the SDK's `Parse error` JSON-RPC reply. This is an
-  outbound false positive that happens to give the right result.
-  `mcp-tuned` blocks these requests on the way in (10012/10013).
-- **A false positive that remains in both rule sets.** Rule 930120 fires on a
-  legitimate tool argument whose prose mentions `/var/log/...`. This is
-  normal for code or ops content in tool arguments.
-  `rules/mcp-tuned/after-crs.conf` has a commented, scoped exclusion. It is
-  left disabled so the finding stays visible.
-- **CRS catches metadata SSRF at PL1** (931100, 934110) even without the
-  custom rule.
-- **Prompt injection passes every rule set.** Rule 10050 only logs it. Don't
-  treat a WAF as a defence against it.
+- **PL3:** rule 932350 reads the key name `json.id` as the Unix command `id`.
+  Excluding that one target removed 12 of 34 false positives in a test on one
+  server.
+- **PL4:** rule 920273 rejects JSON's own characters, as CRS documents for
+  PL4.
+
+At PL1:
+
+- **Structural:** DELETE (session end) is blocked by 911100.
+- **Right pattern, wrong context:** code, shell, SQL and HTML given to tools
+  whose purpose is exactly that.
+- **Prose:** a Markdown code fence, `/var/log` in a sentence, a regex
+  quantifier, a question about `<script>`.
+
+CRS enforces none of MCP's own rules. Where the server also accepted the
+violation:
+
+- a foreign `Origin` is accepted by 3 of 4 servers;
+- a batch array is accepted by 3 of 4 servers.
+
+CRS response rules inspect no JSON-RPC response at defaults.
 
 ## Layout
 
@@ -231,7 +234,9 @@ scripts/                run, up, down, logs, lint-rules, new-ruleset, compare, m
 
 | Check | Result |
 |---|---|
-| Full runs: `crs-only`, `mcp-tuned` On and DetectionOnly, `compare.sh`, a 2×2 `matrix.sh`, `--in-container`, `lint-rules.sh` (including a deliberately broken rule) | **Verified** on Docker 29 on Linux amd64 |
+| Discovery matrix: `engine-only` plus `crs-defaults` at PL1-4, all four servers, with `catalog.md` | **Verified** on Docker 29 on Linux amd64 |
+| `lint-rules.sh` on every shipped rule set (a deliberately broken rule fails with file:line) | **Verified** |
+| Earlier, before the published-defaults change: `mcp-tuned` On and DetectionOnly, `compare.sh`, `--in-container` | Verified then; not re-run since |
 | `scripts/selftest.sh` (npx and the mock WAF) | **Verified** |
 | Shell scripts | Pass `shellcheck -S warning` |
 | **Finch and Apple Silicon** | **Not tested.** The harness uses only standard nerdctl-compatible compose and multi-arch images, but `scripts/doctor.sh` is the first thing to run there. |
