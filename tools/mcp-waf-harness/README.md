@@ -205,39 +205,47 @@ report counts these responses per server.
 
 ## What discovery found
 
-[FINDINGS.md](FINDINGS.md) has the full deep-dive. Every false positive is
-traced to a rule, its file and line, the matched variable and value. Headline
-figures at published defaults, CRS 4.31.0, across all four servers:
+[FINDINGS.md](FINDINGS.md) has the full analysis by concern. Every false
+positive is traced to a rule, its file and line, and the matched variable and
+value. Headline figures are at published defaults (CRS 4.31.0) and count
+requests, each case run against every server that supports it:
 
-| Run | Legit cases blocked (of 35) | Attack cases missed (of 13) | Protocol cases blocked (of 12) |
-|---|---:|---:|---:|
-| `engine-only` | 0 | 13 | 3 |
-| `crs-defaults` PL1 | 12 | 1 | 5 |
-| `crs-defaults` PL2 | 21 | 1 | 5 |
-| `crs-defaults` PL3 | 34 | 0\* | 10\* |
-| `crs-defaults` PL4 | 35 | 0\* | 12\* |
+| Concern (requests) | engine-only | PL1 | PL2 | PL3 | PL4 |
+|---|---|---|---|---|---|
+| Legitimate traffic, FP (136) | 0 | 48 | 84 | 132\* | 136\* |
+| MCP 2026-07-28, FN / exposed (63) | 60 / 2 | 55 / 2 | 55 / 2 | 5 / 0\* | 0 / 0\* |
+| MCP Origin and authorization, FN / exposed (12) | 12 / 9 | 12 / 9 | 12 / 9 | 0 / 0\* | 0 / 0\* |
+| MCP 2025-11-25 legacy, FN / exposed (48) | 36 / 8 | 28 / 8 | 28 / 8 | 8 / 3\* | 0 / 0\* |
+| Parser differential, FN / exposed (123) | 83 / 34 | 4 / 0 | 0 / 0 | 0 / 0\* | 0 / 0\* |
+| CRS families, FN / exposed (168) | 168 / 148 | 8 / 6 | 4 / 3 | 0 / 0\* | 0 / 0\* |
 
-\* Inflated, because every JSON-RPC request is blocked:
+\* Inflated. At PL3 and PL4 nearly every JSON-RPC request is blocked, so
+the zero misses there mean "everything is blocked", not "attacks are
+recognised". The exception is a legacy batch array, which still gets
+through PL3.
 
-- **PL3:** rule 932350 reads the key name `json.id` as the Unix command `id`.
-  Excluding that one target removed 12 of 34 false positives in a test on one
-  server.
-- **PL4:** rule 920273 rejects JSON's own characters, as CRS documents for
-  PL4.
+- **MCP 2026-07-28.** The servers enforce most of the spec themselves:
+  header/body mirroring, `_meta`, the version, the JSON-RPC shape. Three
+  violations pass every tier and are exposed: an access token in the query
+  string (3 of 3 modern servers), a foreign `Origin` (2 of 3), and a float
+  `id` or a client-sent response (github).
+- **Parser differentials.** libmodsecurity parses JSON (YAJL), flattens it,
+  keeps every duplicate key, and fails closed on parse errors, compressed
+  bodies and limits. Two results matter for MCP rules:
+  - duplicate `params.name` keys defeat exclusions scoped by tool name;
+  - path aliases (`/mcp/`, `/MCP`, `/mcp?q`) defeat rules scoped to the
+    exact `/mcp`.
+- **CRS families.** PL1 blocks 40 of 42 attack cases. It misses shell
+  backticks (caught at PL2, but only by SQLi rule 942510) and a Base64 Java
+  serialized object, which 944210 misses at every level because its regex
+  covers only one of three alignments of a real stream.
+- **False positives.** At PL1, 12 of 34 legitimate cases are blocked:
+  - DELETE in the legacy revision;
+  - code, shell, SQL or HTML sent to tools built for exactly that;
+  - prose, such as a Markdown code fence or `<script>` in a question.
 
-At PL1:
-
-- **Structural:** DELETE (session end) is blocked by 911100.
-- **Right pattern, wrong context:** code, shell, SQL and HTML given to tools
-  whose purpose is exactly that.
-- **Prose:** a Markdown code fence, `/var/log` in a sentence, a regex
-  quantifier, a question about `<script>`.
-
-CRS enforces none of MCP's own rules. Where the server also accepted the
-violation:
-
-- a foreign `Origin` is accepted by 3 of 4 servers;
-- a batch array is accepted by 3 of 4 servers.
+  PL3 and PL4 block every JSON-RPC request (932350 on the key `id`, 920273 on
+  JSON's own characters).
 
 CRS response rules inspect no JSON-RPC response at defaults.
 
@@ -260,9 +268,9 @@ scripts/                run, up, down, logs, lint-rules, new-ruleset, compare, m
 
 | Check | Result |
 |---|---|
-| Discovery matrix: `engine-only` plus `crs-defaults` at PL1-4, all four servers, with `catalog.md` | **Verified** on Docker 29 on Linux amd64 |
+| Discovery matrix: `engine-only` plus `crs-defaults` at PL1-4, all four servers, 168 cases by concern, with `catalog.md` | **Verified** on Docker 29 on Linux amd64 (`matrix-20261213T054356Z`) |
 | `lint-rules.sh` on every shipped rule set (a deliberately broken rule fails with file:line) | **Verified** |
 | Earlier, before the published-defaults change: `mcp-tuned` On and DetectionOnly, `compare.sh`, `--in-container` | Verified then; not re-run since |
-| `scripts/selftest.sh` (npx and the mock WAF) | **Verified** |
+| `scripts/selftest.sh` (npx and the mock WAF) | **Verified** after the corpus change (about 6 minutes for 168 cases) |
 | Shell scripts | Pass `shellcheck -S warning` |
 | **Finch and Apple Silicon** | **Not tested.** The harness uses only standard nerdctl-compatible compose and multi-arch images, but `scripts/doctor.sh` is the first thing to run there. |
