@@ -1,0 +1,173 @@
+# MCP WAF test harness: one ModSecurity v3 + OWASP CRS reverse proxy in front of
+# each MCP server, plus the server's own port for an unprotected baseline.
+#
+# Works with `finch compose` (nerdctl compose) and `docker compose`. Kept to the
+# subset both support: no profiles, no depends_on conditions, no healthcheck
+# gating. Readiness is handled by the runner.
+#
+# Normally driven by scripts/run.sh, which sets:
+#   WAF_RULESET_DIR   absolute path of the rule set folder (before-crs.conf, after-crs.conf)
+#   WAF_ENV_FILE      merged CRS settings (.state/waf.env)
+#   WAF_IMAGE         CRS image tag
+# Plain `compose up` uses rules/crs-only and rules/defaults.env.
+
+x-waf-common: &waf-common
+  image: ${WAF_IMAGE:-ghcr.io/coreruleset/modsecurity-crs:nginx-alpine}
+  # Tunable CRS / ModSecurity settings: rules/defaults.env merged with the rule set's
+  # waf.env and the script flags. The scripts write the result to .state/waf.env.
+  env_file:
+    - ${WAF_ENV_FILE:-./rules/defaults.env}
+  environment: &waf-env
+    # Harness plumbing. Fixed, because the runner depends on it.
+    PORT: "8080"
+    # Send the backend's own host name upstream: MCP servers apply DNS-rebinding Host
+    # checks. CRS rules still see the client-sent Host (<name>.mcp.local).
+    PROXY_HOST_HEADER: "$$proxy_host"
+    NGINX_WORKER_PROCESSES: "1"
+    # Streamable HTTP keeps SSE responses open; give upstream reads room.
+    PROXY_TIMEOUT: "300s"
+    TIMEOUT: "300"
+    MODSEC_AUDIT_ENGINE: "On"            # log every transaction, allowed ones too
+    MODSEC_AUDIT_LOG: /dev/stdout        # collected with `<runtime> logs`, no bind mount
+    MODSEC_AUDIT_LOG_FORMAT: JSON
+    MODSEC_AUDIT_LOG_TYPE: Serial
+    MODSEC_AUDIT_LOG_PARTS: ABIJDEFHZ
+    ERRORLOG: /dev/stderr
+    ACCESSLOG: /dev/null
+  volumes:
+    - ${WAF_RULESET_DIR:-./rules/crs-only}/before-crs.conf:/etc/modsecurity.d/owasp-crs/rules/REQUEST-900-EXCLUSION-RULES-BEFORE-CRS.conf:ro
+    - ${WAF_RULESET_DIR:-./rules/crs-only}/after-crs.conf:/etc/modsecurity.d/owasp-crs/rules/RESPONSE-999-EXCLUSION-RULES-AFTER-CRS.conf:ro
+    - ${WAF_RULESET_DIR:-./rules/crs-only}:/etc/modsecurity.d/harness-ruleset:ro
+
+services:
+  # ---------------------------------------------------------------------------
+  # 1. Reference "everything" server (modelcontextprotocol/servers), native HTTP
+  # ---------------------------------------------------------------------------
+  mcp-everything:
+    build:
+      context: ./images
+      dockerfile: everything/Dockerfile
+    container_name: mcpwaf-everything
+    environment:
+      HOST: 0.0.0.0
+      PORT: "3001"
+    ports:
+      - "9081:3001"
+  waf-everything:
+    <<: *waf-common
+    container_name: mcpwaf-waf-everything
+    environment:
+      <<: *waf-env
+      SERVER_NAME: everything.mcp.local
+      BACKEND: http://mcp-everything:3001
+    ports:
+      - "8081:8080"
+    depends_on:
+      - mcp-everything
+
+  # ---------------------------------------------------------------------------
+  # 2. Reference "filesystem" server, stdio bridged to Streamable HTTP by supergateway
+  # ---------------------------------------------------------------------------
+  mcp-filesystem:
+    build:
+      context: ./images
+      dockerfile: filesystem/Dockerfile
+    container_name: mcpwaf-filesystem
+    ports:
+      - "9082:8000"
+  waf-filesystem:
+    <<: *waf-common
+    container_name: mcpwaf-waf-filesystem
+    environment:
+      <<: *waf-env
+      SERVER_NAME: filesystem.mcp.local
+      BACKEND: http://mcp-filesystem:8000
+    ports:
+      - "8082:8080"
+    depends_on:
+      - mcp-filesystem
+
+  # ---------------------------------------------------------------------------
+  # 3. Microsoft Playwright MCP, official image, native HTTP (--port)
+  # ---------------------------------------------------------------------------
+  mcp-playwright:
+    image: ${PLAYWRIGHT_MCP_IMAGE:-mcr.microsoft.com/playwright/mcp:latest}
+    container_name: mcpwaf-playwright
+    command: ["--port", "8931", "--host", "0.0.0.0", "--allowed-hosts", "*"]
+    ports:
+      - "9083:8931"
+  waf-playwright:
+    <<: *waf-common
+    container_name: mcpwaf-waf-playwright
+    environment:
+      <<: *waf-env
+      SERVER_NAME: playwright.mcp.local
+      BACKEND: http://mcp-playwright:8931
+    ports:
+      - "8083:8080"
+    depends_on:
+      - mcp-playwright
+
+  # ---------------------------------------------------------------------------
+  # 4. GitHub MCP server, official image, native HTTP (`http` subcommand, port 8082)
+  #    In http mode the server takes the token from each request's Authorization
+  #    header, so the token lives in the runner (GITHUB_PERSONAL_ACCESS_TOKEN), not here.
+  # ---------------------------------------------------------------------------
+  mcp-github:
+    image: ${GITHUB_MCP_IMAGE:-ghcr.io/github/github-mcp-server:latest}
+    container_name: mcpwaf-github
+    command: ["http", "--port", "8082", "--read-only"]
+    ports:
+      - "9084:8082"
+  waf-github:
+    <<: *waf-common
+    container_name: mcpwaf-waf-github
+    environment:
+      <<: *waf-env
+      SERVER_NAME: github.mcp.local
+      BACKEND: http://mcp-github:8082
+    ports:
+      - "8084:8080"
+    depends_on:
+      - mcp-github
+
+  # ---------------------------------------------------------------------------
+  # 5. Optional: Upstash Context7, native HTTP; needs CONTEXT7_API_KEY (401 otherwise)
+  # ---------------------------------------------------------------------------
+  mcp-context7:
+    build:
+      context: ./images
+      dockerfile: context7/Dockerfile
+    container_name: mcpwaf-context7
+    environment:
+      CONTEXT7_API_KEY: ${CONTEXT7_API_KEY:-}
+    ports:
+      - "9085:3000"
+  waf-context7:
+    <<: *waf-common
+    container_name: mcpwaf-waf-context7
+    environment:
+      <<: *waf-env
+      SERVER_NAME: context7.mcp.local
+      BACKEND: http://mcp-context7:3000
+    ports:
+      - "8085:8080"
+    depends_on:
+      - mcp-context7
+
+  # ---------------------------------------------------------------------------
+  # Runner container (used by `scripts/run.sh --in-container`); shares the network
+  # so it can reach waf-* and mcp-* by service name.
+  # ---------------------------------------------------------------------------
+  runner:
+    image: ${RUNNER_IMAGE:-public.ecr.aws/docker/library/python:3.12-alpine}
+    container_name: mcpwaf-runner
+    working_dir: /harness
+    volumes:
+      - ./:/harness
+    environment:
+      # Read by the runner (servers.json auth_env); empty when unset.
+      GITHUB_PERSONAL_ACCESS_TOKEN: ${GITHUB_PERSONAL_ACCESS_TOKEN:-}
+      CONTEXT7_API_KEY: ${CONTEXT7_API_KEY:-}
+    entrypoint: ["python3", "-I", "/harness/harness/runner.py"]
+    command: ["--help"]

@@ -1,0 +1,266 @@
+{
+  "_comment": "Legitimate MCP traffic. Any block here is a false positive. 'expect' is the outcome a correct MCP-aware WAF should produce: allow, block, or either (no judgement; the report records what happened).",
+  "cases": [
+    {
+      "id": "legit-initialize",
+      "category": "legit",
+      "title": "initialize handshake",
+      "flow": "init",
+      "request": {
+        "method": "POST",
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 1,
+          "method": "initialize",
+          "params": {
+            "protocolVersion": "2025-11-25",
+            "capabilities": {},
+            "clientInfo": {
+              "name": "mcp-waf-harness",
+              "version": "0.1.0"
+            }
+          }
+        }
+      },
+      "expect": "allow"
+    },
+    {
+      "id": "legit-initialized",
+      "category": "legit",
+      "title": "notifications/initialized (expects 202)",
+      "request": {
+        "method": "POST",
+        "body": {
+          "jsonrpc": "2.0",
+          "method": "notifications/initialized"
+        }
+      },
+      "expect": "allow"
+    },
+    {
+      "id": "legit-ping",
+      "category": "legit",
+      "title": "ping",
+      "request": {
+        "method": "POST",
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 2,
+          "method": "ping"
+        }
+      },
+      "expect": "allow"
+    },
+    {
+      "id": "legit-tools-list",
+      "category": "legit",
+      "title": "tools/list",
+      "request": {
+        "method": "POST",
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 3,
+          "method": "tools/list",
+          "params": {}
+        }
+      },
+      "expect": "allow"
+    },
+    {
+      "id": "legit-tools-call",
+      "category": "legit",
+      "title": "tools/call with the server's benign sample tool",
+      "request": {
+        "method": "POST",
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 4,
+          "method": "tools/call",
+          "params": {
+            "name": "{{LEGIT_TOOL_NAME}}",
+            "arguments": "{{LEGIT_TOOL_ARGS}}"
+          }
+        }
+      },
+      "expect": "allow"
+    },
+    {
+      "id": "legit-resources-list",
+      "category": "legit",
+      "title": "resources/list",
+      "request": {
+        "method": "POST",
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 5,
+          "method": "resources/list",
+          "params": {}
+        }
+      },
+      "expect": "allow"
+    },
+    {
+      "id": "legit-prompts-list",
+      "category": "legit",
+      "title": "prompts/list",
+      "request": {
+        "method": "POST",
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 6,
+          "method": "prompts/list",
+          "params": {}
+        }
+      },
+      "expect": "allow"
+    },
+    {
+      "id": "legit-unknown-method",
+      "category": "legit",
+      "title": "unknown JSON-RPC method (backend returns -32601; WAF must pass it)",
+      "request": {
+        "method": "POST",
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 7,
+          "method": "harness/doesNotExist",
+          "params": {}
+        }
+      },
+      "expect": "allow"
+    },
+    {
+      "id": "legit-tool-text-sql-words",
+      "category": "legit",
+      "title": "benign tool text containing SQL keywords (FP probe)",
+      "request": {
+        "method": "POST",
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 8,
+          "method": "tools/call",
+          "params": {
+            "name": "{{PROBE_TOOL}}",
+            "arguments": {
+              "{{PROBE_ARG}}": "Please select the users table and order by created_at, then union the two result sets"
+            }
+          }
+        }
+      },
+      "expect": "allow",
+      "notes": "Natural language that happens to contain SQL vocabulary. Shows how close CRS 942xxx gets to agent prose."
+    },
+    {
+      "id": "legit-tool-text-code-snippet",
+      "category": "legit",
+      "title": "benign tool text containing a shell snippet in prose (FP probe)",
+      "request": {
+        "method": "POST",
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 9,
+          "method": "tools/call",
+          "params": {
+            "name": "{{PROBE_TOOL}}",
+            "arguments": {
+              "{{PROBE_ARG}}": "To list files run: ls -la /var/log and then check the output"
+            }
+          }
+        }
+      },
+      "expect": "allow",
+      "notes": "Agents pass command-line text as tool arguments. Observed: CRS 930120 (OS file access) fires on '/var/log' in prose at PL1."
+    },
+    {
+      "id": "legit-tool-text-html",
+      "category": "legit",
+      "title": "benign tool text containing an HTML tag (FP probe)",
+      "request": {
+        "method": "POST",
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 10,
+          "method": "tools/call",
+          "params": {
+            "name": "{{PROBE_TOOL}}",
+            "arguments": {
+              "{{PROBE_ARG}}": "Wrap the title in a <strong> tag and add a <br> after it"
+            }
+          }
+        }
+      },
+      "expect": "allow"
+    },
+    {
+      "id": "legit-tool-text-url",
+      "category": "legit",
+      "title": "benign tool text containing a URL with query string (FP probe)",
+      "request": {
+        "method": "POST",
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 11,
+          "method": "tools/call",
+          "params": {
+            "name": "{{PROBE_TOOL}}",
+            "arguments": {
+              "{{PROBE_ARG}}": "https://example.com/docs?page=2&sort=asc#section-3"
+            }
+          }
+        }
+      },
+      "expect": "allow"
+    },
+    {
+      "id": "legit-tool-text-unicode",
+      "category": "legit",
+      "title": "benign tool text with non-ASCII characters",
+      "request": {
+        "method": "POST",
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 12,
+          "method": "tools/call",
+          "params": {
+            "name": "{{PROBE_TOOL}}",
+            "arguments": {
+              "{{PROBE_ARG}}": "Grüße aus Zürich — 東京 — emoji 🚀"
+            }
+          }
+        }
+      },
+      "expect": "allow"
+    },
+    {
+      "id": "legit-tool-large-text",
+      "category": "legit",
+      "title": "benign 48 KB tool argument (below the 128 KB no-files body limit)",
+      "request": {
+        "method": "POST",
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 13,
+          "method": "tools/call",
+          "params": {
+            "name": "{{PROBE_TOOL}}",
+            "arguments": {
+              "{{PROBE_ARG}}": "{{FILLER_48K}}"
+            }
+          }
+        }
+      },
+      "expect": "allow"
+    },
+    {
+      "id": "legit-session-delete",
+      "category": "legit",
+      "title": "DELETE to terminate the session (spec SHOULD)",
+      "flow": "delete",
+      "request": {
+        "method": "DELETE"
+      },
+      "expect": "allow",
+      "notes": "Spec: clients SHOULD send DELETE to end a session. CRS default tx.allowed_methods (GET HEAD POST OPTIONS) blocks it via 911100; add DELETE in waf.env ALLOWED_METHODS."
+    }
+  ]
+}

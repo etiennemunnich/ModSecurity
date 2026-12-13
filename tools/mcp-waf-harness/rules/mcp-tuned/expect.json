@@ -1,0 +1,4 @@
+{
+  "_comment": "Optional. Overrides the corpus 'expect' for this rule set only, so a run states what these rules intend. Keys are case ids; values allow | block | either.",
+  "overrides": {}
+}

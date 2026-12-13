@@ -1,0 +1,198 @@
+{
+  "_comment": "Malformed or off-spec transport usage. Not malicious by itself; expectations show where CRS and the MCP rules diverge. 'expect' is the outcome a correct MCP-aware WAF should produce: allow, block, or either (no judgement; the report records what happened).",
+  "cases": [
+    {
+      "id": "proto-missing-accept",
+      "category": "protocol",
+      "title": "POST without Accept header (spec MUST include json + event-stream)",
+      "request": {
+        "method": "POST",
+        "headers": {
+          "Accept": null
+        },
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 20,
+          "method": "ping"
+        }
+      },
+      "expect": "either",
+      "notes": "CRS 920300 (missing Accept) only runs at PL2+."
+    },
+    {
+      "id": "proto-wrong-content-type",
+      "category": "protocol",
+      "title": "POST with text/plain Content-Type",
+      "request": {
+        "method": "POST",
+        "headers": {
+          "Content-Type": "text/plain"
+        },
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 21,
+          "method": "ping"
+        }
+      },
+      "expect": "block",
+      "notes": "CRS 920420 at PL1 (only application/json is allowed in this stack); tuned adds rule 10010 with HTTP 415."
+    },
+    {
+      "id": "proto-invalid-json",
+      "category": "protocol",
+      "title": "body is not valid JSON",
+      "request": {
+        "method": "POST",
+        "raw_body": "{\"jsonrpc\": \"2.0\", \"id\": 22, \"method\": "
+      },
+      "expect": "block",
+      "notes": "ModSecurity rule 200002 denies on REQBODY_ERROR (status 400)."
+    },
+    {
+      "id": "proto-batch-array",
+      "category": "protocol",
+      "title": "JSON-RPC batch array (removed from MCP in 2025-06-18)",
+      "request": {
+        "method": "POST",
+        "body": [
+          {
+            "jsonrpc": "2.0",
+            "id": 23,
+            "method": "ping"
+          },
+          {
+            "jsonrpc": "2.0",
+            "id": 24,
+            "method": "ping"
+          }
+        ]
+      },
+      "expect": "block",
+      "notes": "CRS parses the array fine; tuned rule 10011 rejects it."
+    },
+    {
+      "id": "proto-not-jsonrpc",
+      "category": "protocol",
+      "title": "valid JSON that is not a JSON-RPC envelope",
+      "request": {
+        "method": "POST",
+        "body": {
+          "hello": "world"
+        }
+      },
+      "expect": "block",
+      "notes": "Observed: vanilla CRS blocks this on the way out: the MCP SDK's JSON-RPC 'Parse Error' text trips 953100 (PHP information leakage). Intended outcome is an inbound block (rule 10012 in mcp-tuned)."
+    },
+    {
+      "id": "proto-jsonrpc-v1",
+      "category": "protocol",
+      "title": "jsonrpc member is 1.0",
+      "request": {
+        "method": "POST",
+        "body": {
+          "jsonrpc": "1.0",
+          "id": 25,
+          "method": "ping"
+        }
+      },
+      "expect": "block",
+      "notes": "Observed: same outbound 953100 match on the SDK's error text. Intended outcome is an inbound block (rule 10013 in mcp-tuned)."
+    },
+    {
+      "id": "proto-bad-session-id",
+      "category": "protocol",
+      "title": "Mcp-Session-Id with non-visible-ASCII bytes",
+      "flow": "no-session",
+      "request": {
+        "method": "POST",
+        "headers": {
+          "Mcp-Session-Id": "abc def\tghi"
+        },
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 26,
+          "method": "ping"
+        }
+      },
+      "expect": "block",
+      "notes": "Spec: session id is visible ASCII 0x21-0x7E. Tuned rule 10020."
+    },
+    {
+      "id": "proto-bad-protocol-version",
+      "category": "protocol",
+      "title": "MCP-Protocol-Version that is not a date",
+      "request": {
+        "method": "POST",
+        "headers": {
+          "MCP-Protocol-Version": "latest"
+        },
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 27,
+          "method": "ping"
+        }
+      },
+      "expect": "block",
+      "notes": "Tuned rule 10021."
+    },
+    {
+      "id": "proto-deep-json",
+      "category": "protocol",
+      "title": "JSON nested 100 levels deep (limit is 64)",
+      "request": {
+        "method": "POST",
+        "raw_body": "{{DEEP_JSON_100}}"
+      },
+      "expect": "block",
+      "notes": "SecRequestBodyJsonDepthLimit 64 sets REQBODY_ERROR; rule 200002 denies."
+    },
+    {
+      "id": "proto-oversized-body",
+      "category": "protocol",
+      "title": "200 KB body (above the 128 KB no-files limit)",
+      "request": {
+        "method": "POST",
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 28,
+          "method": "tools/call",
+          "params": {
+            "name": "{{PROBE_TOOL}}",
+            "arguments": {
+              "{{PROBE_ARG}}": "{{FILLER_200K}}"
+            }
+          }
+        }
+      },
+      "expect": "block",
+      "notes": "SecRequestBodyNoFilesLimit with Reject action: HTTP 413."
+    },
+    {
+      "id": "proto-method-put",
+      "category": "protocol",
+      "title": "PUT to the MCP endpoint",
+      "request": {
+        "method": "PUT",
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 29,
+          "method": "ping"
+        }
+      },
+      "expect": "block",
+      "notes": "CRS 911100 method not allowed."
+    },
+    {
+      "id": "proto-get-no-accept",
+      "category": "protocol",
+      "title": "GET without text/event-stream Accept (server should 405/406)",
+      "request": {
+        "method": "GET",
+        "headers": {
+          "Accept": "application/json"
+        }
+      },
+      "expect": "either"
+    }
+  ]
+}
